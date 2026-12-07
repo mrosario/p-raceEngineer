@@ -407,3 +407,19 @@ th.truth { border-bottom: 1px dashed var(--amber); }
 .sector-table th { padding-left: 3px; padding-right: 3px; }
 .map .panel-head { flex-wrap: nowrap; }
 .map .panel-title { white-space: nowrap; }
+
+/* ---- rewind & branches ---- */
+.modal.wide { width: min(1180px, 96vw); }
+.modal h3 { margin: 18px 0 6px; font-size: 14px; color: var(--text-2); font-weight: 600; }
+.branch-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.branch-table .good { color: var(--good); }
+.branch-table .bad { color: var(--bad); }
+.branch-table input.note { width: 100%; min-width: 150px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; color: inherit; padding: 4px 6px; font: inherit; font-size: 12.5px; }
+.row-btns { display: flex; gap: 4px; justify-content: flex-end; }
+.small-btn { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+.rewind-row { display: flex; gap: 6px; align-items: center; padding: 4px 6px; }
+.rewind-row select { flex: 1; background: var(--panel-2); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 4px; font: inherit; font-size: 13px; }
+.menu-body .rewind-row button { background: var(--panel-3); border-color: var(--line); text-align: center; }
+.menu-note { font-size: 11.5px; color: var(--dim); padding: 4px 6px; max-width: 260px; line-height: 1.4; }
+.branch-item { display: flex; align-items: center; gap: 8px; }
+.branch-item.on { background: var(--panel-3); }

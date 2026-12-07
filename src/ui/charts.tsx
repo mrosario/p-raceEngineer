@@ -115,7 +115,7 @@ function niceTicks(a: number, b: number, n: number): number[] {
   return out;
 }
 
-function Legend({ items }: { items: { name: string; color: string }[] }) {
+export function Legend({ items }: { items: { name: string; color: string }[] }) {
   return (
     <div className="legend-row">
       {items.map((i) => (

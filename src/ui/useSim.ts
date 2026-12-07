@@ -10,10 +10,37 @@ export interface AutoPause {
   trouble: boolean;
 }
 
+/** The race as it stood when the leader started lap `lap`. Never mutated: restore a copy. */
+export interface Snapshot {
+  lap: number;
+  state: SimState;
+}
+
+/** One timeline of the race. Rewinding starts a new branch and keeps the old one. */
+export interface Branch {
+  id: number;
+  name: string;
+  /** branch this one was rewound from, and the lap it split at */
+  parent: number | null;
+  fromLap: number;
+  note: string;
+  snaps: Snapshot[];
+  st: SimState;
+}
+
+const MAX_BRANCHES = 8;
+const branchName = (i: number) => String.fromCharCode(65 + i);
+
 export function useSim(cfg: RaceConfig) {
-  const stRef = useRef<SimState | null>(null);
-  if (!stRef.current) stRef.current = createRace(cfg);
-  const st = stRef.current;
+  const branchesRef = useRef<Branch[] | null>(null);
+  if (!branchesRef.current) {
+    const st0 = createRace(cfg);
+    branchesRef.current = [{ id: 0, name: 'A', parent: null, fromLap: 1, note: '', snaps: [{ lap: st0.leaderLap, state: structuredClone(st0) }], st: st0 }];
+  }
+  const branches = branchesRef.current;
+  const [cur, setCur] = useState(0);
+  const branch = branches[cur];
+  const st = branch.st;
   const [, render] = useReducer((x: number) => x + 1, 0);
   const [paused, setPaused] = useState(true);
   const [speed, setSpeed] = useState(4);
@@ -62,6 +89,8 @@ export function useSim(cfg: RaceConfig) {
         const step = 0.5;
         while (st.t < target && !st.finished) {
           advanceTo(st, Math.min(target, st.t + step));
+          // keep a copy of the race at the start of every lap, for rewinding
+          if (st.leaderLap > branch.snaps[branch.snaps.length - 1].lap) branch.snaps.push({ lap: st.leaderLap, state: structuredClone(st) });
           let reason: string | null = null;
           for (; evIdx < st.events.length; evIdx++) reason = reason ?? shouldPause(st.events[evIdx]);
           const me = st.cars[engineered.current];
@@ -92,7 +121,7 @@ export function useSim(cfg: RaceConfig) {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [st]);
+  }, [st, branch]);
 
   const play = () => {
     setPauseReason(null);
@@ -105,5 +134,60 @@ export function useSim(cfg: RaceConfig) {
     render();
   };
 
-  return { st, paused, setPaused, play, speed, setSpeed, pauseReason, autoPause, setAutoPause, engineered, render, jump };
+  /**
+   * Go back to the start of lap `lap`. The race so far is kept as its own branch; play continues on a new
+   * branch from that point. Same calls on the new branch give the same race (the random state is restored too).
+   */
+  const rewind = (lap: number) => {
+    const snap = [...branch.snaps].reverse().find((s) => s.lap <= lap) ?? branch.snaps[0];
+    if (branches.length >= MAX_BRANCHES) return;
+    const nb: Branch = {
+      id: branches.length,
+      name: branchName(branches.length),
+      parent: branch.id,
+      fromLap: snap.lap,
+      note: '',
+      snaps: branch.snaps.filter((s) => s.lap <= snap.lap),
+      st: structuredClone(snap.state),
+    };
+    branches.push(nb);
+    setCur(nb.id);
+    setPaused(true);
+    setPauseReason(`Rewound to the start of lap ${snap.lap} — now on branch ${nb.name}. Branch ${branch.name} is kept for comparison.`);
+  };
+
+  /** Continue a different branch from where it was left. */
+  const switchBranch = (id: number) => {
+    if (id === cur) return;
+    setCur(id);
+    setPaused(true);
+    const b = branches[id];
+    setPauseReason(`Switched to branch ${b.name}${b.st.finished ? ' (finished)' : ` — lap ${b.st.leaderLap}`}`);
+  };
+
+  const setNote = (id: number, note: string) => {
+    branches[id].note = note;
+    render();
+  };
+
+  return {
+    st,
+    paused,
+    setPaused,
+    play,
+    speed,
+    setSpeed,
+    pauseReason,
+    autoPause,
+    setAutoPause,
+    engineered,
+    render,
+    jump,
+    branches,
+    branch,
+    rewind,
+    switchBranch,
+    setNote,
+    canBranch: branches.length < MAX_BRANCHES,
+  };
 }

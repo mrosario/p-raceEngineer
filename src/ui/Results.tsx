@@ -3,7 +3,7 @@ import { getTrack } from '../sim/track';
 import type { SimState } from '../sim/types';
 import { Tyre, fmtClock, fmtLap, teamColor } from './fmt';
 
-export function Results({ st, onClose, onNew }: { st: SimState; onClose: () => void; onNew: () => void }) {
+export function Results({ st, onClose, onNew, onBranches }: { st: SimState; onClose: () => void; onNew: () => void; onBranches?: () => void }) {
   const tr = getTrack(st.cfg.trackId);
   const order = classify(st);
   const win = st.cars[order[0]];
@@ -63,6 +63,7 @@ export function Results({ st, onClose, onNew }: { st: SimState; onClose: () => v
         </table>
         <div className="row-between">
           <button onClick={onClose}>Review the race data</button>
+          {onBranches && <button onClick={onBranches}>Compare branches</button>}
           <button className="primary" onClick={onNew}>
             New race
           </button>

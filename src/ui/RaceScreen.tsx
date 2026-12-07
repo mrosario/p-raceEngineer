@@ -3,6 +3,7 @@ import { classify, neutralise } from '../sim/engine';
 import { inject } from '../sim/stewards';
 import { getTrack } from '../sim/track';
 import type { RaceConfig } from '../sim/types';
+import { BRANCH_COL, BranchCompare } from './Branches';
 import { CarPanel } from './CarPanel';
 import { DegChart, GapTrace, LapTimeChart, MiniSectorTable, RaceHistoryChart, StintChart } from './charts';
 import { EventLog } from './EventLog';
@@ -70,6 +71,19 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
   const [group, setGroup] = useState<'analysis' | 'strategy'>('analysis');
   const [showResults, setShowResults] = useState(true);
   const [mapBig, setMapBig] = useState(false);
+  const [showBranches, setShowBranches] = useState(false);
+  const [rewindLap, setRewindLap] = useState<number | null>(null);
+  const snapLaps = sim.branch.snaps.map((s) => s.lap);
+  const goBack = (lap: number) => {
+    sim.rewind(lap);
+    setShowResults(true);
+    setRewindLap(null);
+  };
+  const switchTo = (id: number) => {
+    sim.switchBranch(id);
+    setShowResults(true);
+    setShowBranches(false);
+  };
   const focus = [...st.humans, ...(rv !== null ? [rv] : [])];
   const split = useWindowWidth() >= SPLIT_WIDTH;
   const ap = sim.autoPause;
@@ -134,6 +148,61 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
             <label>
               <input type="checkbox" checked={ap.decision} onChange={(e) => sim.setAutoPause({ ...ap, decision: e.target.checked })} /> Every lap before pit entry
             </label>
+          </Menu>
+          <Menu label={`Rewind · ${sim.branch.name}`}>
+            <div className="menu-label">Go back to the start of a lap</div>
+            <div className="rewind-row">
+              <button disabled={!sim.canBranch || st.leaderLap <= 1} onClick={() => goBack(Math.max(1, Math.min(tr.laps, st.leaderLap) - 1))}>
+                −1 lap
+              </button>
+              <button disabled={!sim.canBranch || st.leaderLap <= 1} onClick={() => goBack(Math.max(1, Math.min(tr.laps, st.leaderLap) - 5))}>
+                −5 laps
+              </button>
+              <button disabled={!sim.canBranch} onClick={() => goBack(1)}>
+                Start
+              </button>
+            </div>
+            <div className="rewind-row">
+              <select value={rewindLap ?? ''} onChange={(e) => setRewindLap(Number(e.target.value))}>
+                <option value="" disabled>
+                  Pick a lap…
+                </option>
+                {[...snapLaps].reverse().map((l) => (
+                  <option key={l} value={l}>
+                    Lap {l}
+                  </option>
+                ))}
+              </select>
+              <button disabled={!sim.canBranch || rewindLap === null} onClick={() => rewindLap !== null && goBack(rewindLap)}>
+                Go
+              </button>
+            </div>
+            <div className="menu-note">
+              {sim.canBranch
+                ? `The race so far is kept as branch ${sim.branch.name}. Make a different call, then compare.`
+                : 'Branch limit reached (8). Start a new race to branch again.'}
+            </div>
+          </Menu>
+          <Menu label={`Branches · ${sim.branches.length}`}>
+            {sim.branches.map((b) => (
+              <button key={b.id} className={`branch-item ${b.id === sim.branch.id ? 'on' : ''}`} onClick={() => switchTo(b.id)}>
+                <span className="branch-dot" style={{ background: BRANCH_COL[b.id % BRANCH_COL.length] }} />
+                <b>{b.name}</b>
+                <span className="dim">
+                  {b.parent === null ? 'original' : `from ${sim.branches[b.parent].name} L${b.fromLap}`} · {b.st.finished ? 'finished' : `lap ${Math.min(tr.laps, b.st.leaderLap)}`}
+                </span>
+              </button>
+            ))}
+            <div className="menu-label">Compare</div>
+            <button
+              disabled={sim.branches.length < 2}
+              onClick={() => {
+                sim.setPaused(true);
+                setShowBranches(true);
+              }}
+            >
+              Compare branches…
+            </button>
           </Menu>
           <Menu label="Race control">
             <div className="menu-label">Neutralise</div>
@@ -245,7 +314,12 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
           <CarPanel st={st} idx={me} onChange={sim.render} />
         </aside>
       </div>
-      {st.finished && showResults && <Results st={st} onClose={() => setShowResults(false)} onNew={onExit} />}
+      {st.finished && showResults && !showBranches && (
+        <Results st={st} onClose={() => setShowResults(false)} onNew={onExit} onBranches={sim.branches.length > 1 ? () => setShowBranches(true) : undefined} />
+      )}
+      {showBranches && (
+        <BranchCompare branches={sim.branches} current={sim.branch.id} me={me} rival={rv} onSwitch={switchTo} onNote={sim.setNote} onClose={() => setShowBranches(false)} />
+      )}
     </div>
   );
 }

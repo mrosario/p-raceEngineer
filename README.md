@@ -16,6 +16,7 @@ npx tsx scripts/compare.ts 60        # 60 random races from the real grid vs the
 npx tsx scripts/replay-real.ts 40    # 40 replays of the real-race scenario vs the real result
 npx tsx scripts/estimate-test.ts 8   # accuracy of the rival tyre estimates vs the hidden truth
 npx tsx scripts/incidents-test.ts 60 # per-race rates of contact, damage and penalties
+npx tsx scripts/rewind-test.ts       # a race resumed from a lap snapshot matches the original exactly
 ```
 
 ## What's on screen
@@ -39,6 +40,8 @@ npx tsx scripts/incidents-test.ts 60 # per-race rates of contact, damage and pen
 | **Strategy → What-if sim** | Monte Carlo. From the current race state it replays the rest of the race N times per option. Options are different pit laps and compounds, optional second stops, and the AI's own choice. You get the average finishing position, the position distribution and the gap to the winner. Seeds are the same across options so the comparison is fair. Incidents can be switched off to isolate pace effects. |
 | **Rival tyres** | Each rival's compound, age and compounds used. Also their **estimated** deg rate and tyre life left (with a range and a confidence level), and whether they still have to stop. "Reveal true values" shows the hidden truth for a debrief. |
 | **Radio** | Driver and engineer messages (overheating, cold tyres, clipping, fuel, Overtake Mode, mistakes), race control, pit stops and passes. |
+
+**Rewind and branch.** The sim keeps a copy of the race at the start of every lap. **Rewind** (top bar) takes you back 1 or 5 laps, to the start, or to any lap you pick. The race so far is kept as a branch (A, B, C… up to 8), and you carry on in a new one. The random state is restored too, so the same calls give exactly the same race. Crashes, failures and penalties are rolled the same way in every branch; driver lap-to-lap noise can differ once your calls change the race. **Branches → Compare** shows each branch's result, your strategy, a note you can write ("boxed L14 for hards"), the time gained or lost against a reference branch lap by lap, and your position. You can go back and continue any branch.
 
 In the pit-stop controls, you can tick "change front wing" to fit a new nose at the stop, and "Serve drive-through" sends the car through the pit lane.
 
