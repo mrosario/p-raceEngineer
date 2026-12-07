@@ -1,6 +1,7 @@
 import { aiModes, aiPitDecision, makePlan, replanAfterStop } from './ai';
 import { DRIVERS, driverById, teamById } from './data/grid2026';
 import { chance, hash01, normal, uniform, type Rng } from './rng';
+import { debrisCheck, emptyDamage, finishPenalties, launchCheck, lapChecks, mistakeDamage, passContact, pendingDT, pitOffences, serveAtStop, serveDT, WING_CHANGE } from './stewards';
 import { getTrack } from './track';
 import { COMPOUNDS, MODE, fitTyres, maxWear, tyrePenalty, updateTyres } from './tyres';
 import type { CarState, Compound, Flag, RaceConfig, RaceEvent, Segment, SimState, Track, TyreSet } from './types';
@@ -123,6 +124,12 @@ export function createRace(cfg0: RaceConfig, headless = false): SimState {
       radioCooldown: {},
       outLap: false,
       paceFactor: (tr.refLap + team.pace + d.pace) / tr.refLap,
+      penalties: [],
+      trackLimits: 0,
+      damage: emptyDamage(),
+      wingChange: false,
+      dtRequest: false,
+      servingDT: false,
     };
   });
 
@@ -151,6 +158,8 @@ export function createRace(cfg0: RaceConfig, headless = false): SimState {
     headless,
     humans: cars.filter((c) => c.human).map((c) => c.idx),
     scripted: real ? real.neutral.map((n) => ({ ...n })) : [],
+    debris: null,
+    penSeq: 0,
   };
   if (real) {
     for (const c of cars) {
@@ -176,6 +185,7 @@ export function createRace(cfg0: RaceConfig, headless = false): SimState {
   }
 
   log(st, 'info', `Lights out at ${tr.name}. ${tr.laps} laps. Track ${cfg.trackTemp}°C.`, undefined, true);
+  for (const c of cars) if (c.status === 'running') launchCheck(st, c);
   // launch: process cars in grid order so blocking off the line works
   for (const c of cars) if (c.status === 'running') enterSegment(st, c, 0, true);
   return st;
@@ -235,6 +245,9 @@ export function segmentPhysics(tr: Track, c: CarState, seg: Segment, gap: number
 
   time -= tr.evolution * o.evo * seg.timeShare;
   if (c.defending && green) time += 0.12 * seg.timeShare;
+  // damage: wing and floor cost downforce (corners); a mechanical problem costs everywhere
+  const dmg = c.damage;
+  time += (dmg.wing + dmg.floor) * seg.aeroW + (dmg.mech?.loss ?? 0) * seg.timeShare;
 
   let mistake = false;
   if (o.rng) {
@@ -264,6 +277,7 @@ export function segmentPhysics(tr: Track, c: CarState, seg: Segment, gap: number
     tyreMgmt: drv.tyreMgmt,
     bias: tr.tyreBias,
     evo: o.evo,
+    frontWear: 1 + 0.25 * dmg.wing,
   });
   return { time, dirty, mistake };
 }
@@ -291,7 +305,10 @@ function enterSegment(st: SimState, c: CarState, t: number, launch = false) {
   if (c.inPit) {
     let time = laneTime(tr, s);
     const boxSeg = tr.pitSegs[tr.boxSegPos];
-    if (s === boxSeg) time = doPitStop(st, c, t, time);
+    if (s === boxSeg) {
+      if (c.servingDT) serveDT(st, c);
+      else time = doPitStop(st, c, t, time);
+    }
     updateTyres(c.tyres, seg, time, {
       mode: c.paceMode, dirty: 0, flag: st.flag, trackTemp: st.trackTemp, fuel: c.fuel, inPit: true,
       tyreMgmt: 1, bias: tr.tyreBias, evo: evo(st),
@@ -326,6 +343,8 @@ function enterSegment(st: SimState, c: CarState, t: number, launch = false) {
   const scLeader = st.flag === 'sc' && st.leaderIdx === c.idx;
   const phys = segmentPhysics(tr, c, seg, gap, { flag: st.flag, rng: st.rng, scLeader, launch, evo: evo(st), trackTemp: st.trackTemp });
   if (phys.mistake && c.human) radio(st, c, 'mistake', `${c.driver}: Sorry, lost it a bit in ${seg.name}.`, 0);
+  if (phys.mistake) mistakeDamage(st, c, st.rng);
+  debrisCheck(st, c, s, t);
   let exit = t + phys.time;
 
   // traffic: the car we would arrive behind at the end of this mini-sector
@@ -354,6 +373,8 @@ function enterSegment(st: SimState, c: CarState, t: number, launch = false) {
         if (b.defending) p *= 0.8;
         if (b.soc < 0.3) p *= 1.25;
         passed = chance(st.rng, Math.min(0.95, p));
+        // a closely fought move can end in contact
+        if (st.flag === 'green') passContact(st, c, b, launch, Math.min(1, x / 0.4));
       }
     }
     if (passed) {
@@ -383,6 +404,16 @@ function doPitStop(st: SimState, c: CarState, t: number, lane: number): number {
   const start = Math.max(arrive, st.boxFreeAt[c.team] ?? 0);
   let stat = Math.max(1.9, normal(st.rng, team.pitMean, team.pitSd));
   if (chance(st.rng, 0.03)) stat += uniform(st.rng, 1.5, 8);
+  // time penalties are served first: the car sits for the penalty before the crew can work on it
+  const pen = serveAtStop(st, c);
+  stat += pen;
+  let nose = 0;
+  if (c.wingChange && c.damage.wing > 0) {
+    nose = uniform(st.rng, WING_CHANGE.lo, WING_CHANGE.hi);
+    stat += nose;
+    c.damage.wing = 0;
+  }
+  c.wingChange = false;
   st.boxFreeAt[c.team] = start + stat + 1.0;
   const queued = start - arrive;
 
@@ -404,7 +435,10 @@ function doPitStop(st: SimState, c: CarState, t: number, lane: number): number {
   c.puncture = false;
   c.outLap = true;
   replanAfterStop(st, c);
-  const extra = queued > 0.3 ? ` (+${queued.toFixed(1)}s queued behind teammate)` : '';
+  pitOffences(st, c, t);
+  let extra = queued > 0.3 ? ` (+${queued.toFixed(1)}s queued behind teammate)` : '';
+  if (pen) extra += ` incl. ${pen}s penalty`;
+  if (nose) extra += ` incl. new front wing (${nose.toFixed(1)}s)`;
   log(st, 'pit', `${c.driver} pits: ${COMPOUNDS[set.compound].name}${set.usedLaps ? ` (used ${set.usedLaps})` : ''}, ${stat.toFixed(1)}s${extra}`, c.idx, c.human);
   return start - t + stat + lane * 0.5;
 }
@@ -447,7 +481,13 @@ function processExit(st: SimState, c: CarState) {
     const set = c.sets.filter((x) => x.available).sort((a, b) => COMPOUNDS[b.compound].life - COMPOUNDS[a.compound].life)[0];
     if (set) c.pitRequest = { setId: set.id };
   }
-  if (c.seg === tr.pitEntrySeg && c.pitRequest && currentLap(st, c) < tr.laps) {
+  if (c.seg === tr.pitEntrySeg && c.dtRequest && pendingDT(c) && st.flag === 'green' && currentLap(st, c) < tr.laps) {
+    // a drive-through can't be combined with a stop: serve it first, any stop comes next lap
+    c.inPit = true;
+    c.servingDT = true;
+    c.outLap = true;
+    if (c.human) log(st, 'engineer', `${c.driver} in the pit lane for the drive-through.`, c.idx);
+  } else if (c.seg === tr.pitEntrySeg && c.pitRequest && currentLap(st, c) < tr.laps) {
     c.inPit = true;
     if (c.human) log(st, 'engineer', `${c.driver} in the pit lane.`, c.idx);
   }
@@ -461,6 +501,7 @@ function retire(st: SimState, c: CarState, reason?: string) {
   c.dnfReason = reason ?? c.dnfReason ?? (kind === 'crash' ? 'Accident' : 'Mechanical');
   log(st, 'dnf', `${c.driver} OUT — ${c.dnfReason} (${tr.segs[c.seg].name}, lap ${currentLap(st, c)})`, c.idx, true);
   if (st.leaderIdx === c.idx) recomputeLeader(st);
+  if (kind === 'crash' && !reason) st.debris = { seg: c.seg, until: st.t + 100 };
   if (reason || st.cfg.scenario === 'real') return;
   const r = hash01(st.incSeed, c.idx, c.progress, 3);
   const kindNeutral: 'sc' | 'vsc' | null =
@@ -582,8 +623,11 @@ function completeLap(st: SimState, c: CarState, t: number) {
       log(st, 'flag', `CHEQUERED FLAG — ${c.driver} wins`, c.idx, true);
     }
     c.status = 'finished';
-    c.finishTime = t;
+    const add = finishPenalties(c);
+    c.finishTime = t + add;
+    if (add) log(st, 'steward', `${c.driver}: +${add}s added to race time (penalty not served in a stop)`, c.idx, true);
     st.finishOrder.push(c.idx);
+    st.finishOrder.sort((a, b) => st.cars[b].laps.length - st.cars[a].laps.length || st.cars[a].finishTime! - st.cars[b].finishTime!);
     return;
   }
 
@@ -593,6 +637,13 @@ function completeLap(st: SimState, c: CarState, t: number) {
     st.neutral = null;
     st.greenSinceLap = lap + 1;
     log(st, 'flag', 'GREEN FLAG — racing resumes', undefined, true);
+  }
+
+  lapChecks(st, c, lap);
+  if (c.status !== 'running') {
+    log(st, 'dnf', `${c.driver} OUT — ${c.dnfReason}`, c.idx, true);
+    if (st.leaderIdx === c.idx) recomputeLeader(st);
+    return;
   }
 
   // random incidents
@@ -657,6 +708,8 @@ export function classify(st: SimState): number[] {
       const db = B.status === 'dnf' ? 1 : 0;
       if (da !== db) return da - db;
       if (A.progress !== B.progress) return B.progress - A.progress;
+      // at the flag, time penalties count
+      if (A.finishTime !== null && B.finishTime !== null) return A.finishTime - B.finishTime;
       return A.cross[A.progress] - B.cross[B.progress];
     });
 }

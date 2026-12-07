@@ -8,7 +8,7 @@ export function EventLog({ st }: { st: SimState }) {
   const evs = st.events
     .filter((e) => {
       if (f === 'all') return true;
-      if (f === 'rc') return e.kind === 'flag' || e.kind === 'dnf' || e.kind === 'fastest';
+      if (f === 'rc') return e.kind === 'flag' || e.kind === 'dnf' || e.kind === 'fastest' || e.kind === 'steward';
       return e.kind === 'radio' || e.kind === 'engineer' || e.kind === 'flag' || (e.car !== undefined && st.humans.includes(e.car));
     })
     .slice(-120)

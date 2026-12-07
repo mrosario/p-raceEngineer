@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { classify, raceGap } from '../sim/engine';
+import { pendingDT, pendingTime } from '../sim/stewards';
 import { getTrack } from '../sim/track';
 import type { SimState } from '../sim/types';
 import { Tyre, fmtGap, fmtLap, teamColor } from './fmt';
@@ -59,6 +60,10 @@ export function TimingTower({ st, me, rival, onSelect }: Props) {
             else if (c.outLap) tags.push('OUT');
             if (c.otActive) tags.push('OT');
             if (c.pitRequest && !c.inPit && st.humans.includes(idx)) tags.push('BOX');
+            const pt = pendingTime(c);
+            if (pt) tags.push(`+${pt}s`);
+            if (pendingDT(c)) tags.push('DT');
+            if (c.damage.wing > 0 && c.status === 'running') tags.push('DMG');
             if (c.status === 'finished') tags.push('🏁');
             return (
               <tr
@@ -84,7 +89,13 @@ export function TimingTower({ st, me, rival, onSelect }: Props) {
                 <td className="num">{c.pitStops}</td>
                 <td className="tags">
                   {tags.map((t) => (
-                    <span key={t} className={`tag tag-${t.toLowerCase()}`}>{t}</span>
+                    <span
+                      key={t}
+                      className={`tag tag-${t.startsWith('+') ? 'pen' : t.toLowerCase()}`}
+                      title={t.startsWith('+') ? 'Time penalty to serve at the next stop (or added at the end)' : t === 'DT' ? 'Drive-through penalty to serve' : t === 'DMG' ? 'Visible front wing damage' : undefined}
+                    >
+                      {t}
+                    </span>
                   ))}
                 </td>
               </tr>

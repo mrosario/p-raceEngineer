@@ -201,6 +201,9 @@ export function estimatedCar(st: SimState, c: CarState, rateOverride?: number): 
     tyres: { ...c.tyres, wear: [wear, wear, wear, wear], carcass: [mid, mid, mid, mid], surface: [mid, mid, mid, mid], flatSpot: 0 },
     fuel: estFuel(tr, currentLap(st, c) - 1),
     soc: 2,
+    // floor damage and mechanical problems aren't visible from outside; a broken front wing is
+    damage: { wing: c.damage.wing, floor: 0, mech: null },
+    wingChange: c.damage.wing >= 0.3,
   };
 }
 

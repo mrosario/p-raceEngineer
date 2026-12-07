@@ -47,7 +47,7 @@ export function runWhatIf(req: WhatIfRequest, onProgress?: (done: number, total:
       s.events = [];
       s.rng.s = (req.state.rng.s ^ Math.imul(r + 1, 0x9e3779b1)) | 0;
       s.incSeed = (req.state.incSeed ^ Math.imul(r + 7, 0x85ebca6b)) | 0;
-      s.cfg = { ...s.cfg, incidentRate: req.incidents ? s.cfg.incidentRate : 0, playerAutopilot: true };
+      s.cfg = { ...s.cfg, incidentRate: req.incidents ? s.cfg.incidentRate : 0, racingIncidents: req.incidents ? s.cfg.racingIncidents : 0, playerAutopilot: true };
       if (!req.incidents) {
         for (const c of s.cars) if (c.failKind) { c.failAt = null; c.failKind = null; }
       }

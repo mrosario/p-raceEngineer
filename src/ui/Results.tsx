@@ -18,6 +18,7 @@ export function Results({ st, onClose, onNew }: { st: SimState; onClose: () => v
               <th>Driver</th>
               <th>Grid</th>
               <th>Time / gap</th>
+              <th>Penalties</th>
               <th>Best</th>
               <th>Strategy</th>
             </tr>
@@ -42,6 +43,9 @@ export function Results({ st, onClose, onNew }: { st: SimState; onClose: () => v
                   <td>
                     {gap}
                     {dsq && <b className="warn"> (only one compound used — would be penalised)</b>}
+                  </td>
+                  <td className="small">
+                    {c.penalties.map((p) => `${p.kind === 'dt' ? 'DT' : `${p.secs}s`}${p.addedAtEnd ? ' (added)' : ''}`).join(', ') || '—'}
                   </td>
                   <td>{fmtLap(c.bestLap)}</td>
                   <td>

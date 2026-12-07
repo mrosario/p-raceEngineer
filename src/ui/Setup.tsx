@@ -15,6 +15,7 @@ export function Setup({ onStart, initial }: { onStart: (c: RaceConfig) => void; 
   const [auto, setAuto] = useState(initial?.playerAutopilot ?? false);
   const [scenario, setScenario] = useState<'random' | 'real'>(initial?.scenario ?? 'real');
   const [realGrid, setRealGrid] = useState(initial?.realGrid ?? true);
+  const [racing, setRacing] = useState(initial?.racingIncidents ?? 1);
   const tr = getTrack('aus');
   return (
     <div className="setup">
@@ -77,6 +78,18 @@ export function Setup({ onStart, initial }: { onStart: (c: RaceConfig) => void; 
             </select>
           </label>
           <label className="field">
+            Contact, damage & penalties{' '}
+            <select value={racing} onChange={(e) => setRacing(Number(e.target.value))}>
+              <option value={0}>Off</option>
+              <option value={1}>Realistic</option>
+              <option value={2}>Lots</option>
+            </select>
+            <span className="small dim">
+              Collisions (front wing / floor damage, punctures), track limits, unsafe releases and non-fatal car problems you have to nurse.
+              {scenario === 'real' && ' In the real-race replay rival cars still finish as they really did; only your car can break down.'}
+            </span>
+          </label>
+          <label className="field">
             Random seed <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value))} />
             <span className="small dim">Same seed + same calls = same race. Change one decision and see what happens.</span>
           </label>
@@ -120,7 +133,7 @@ export function Setup({ onStart, initial }: { onStart: (c: RaceConfig) => void; 
           <button
             className="primary big"
             onClick={() =>
-              onStart({ trackId: 'aus', playerDriver: driver, seed, trackTemp: temp, incidentRate: inc, playerAutopilot: auto, controlTeammate: mate, playerStart: start === 'auto' ? undefined : start, scenario, realGrid: scenario === 'real' || realGrid })
+              onStart({ trackId: 'aus', playerDriver: driver, seed, trackTemp: temp, incidentRate: inc, playerAutopilot: auto, controlTeammate: mate, playerStart: start === 'auto' ? undefined : start, scenario, realGrid: scenario === 'real' || realGrid, racingIncidents: racing })
             }
           >
             Go to the pit wall →

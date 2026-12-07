@@ -198,6 +198,38 @@ export interface ScriptedPlan {
   stops: { lap: number; compound: Compound }[];
 }
 
+export interface Penalty {
+  id: number;
+  /** 'time' = 5/10 s served at the next stop (or added at the end); 'dt' = drive-through */
+  kind: 'time' | 'dt';
+  secs: number;
+  reason: string;
+  lap: number;
+  served: boolean;
+  servedLap?: number;
+  /** drive-through: last lap on which the car may enter the pits to serve it */
+  deadlineLap?: number;
+  /** added to the race time at the flag (not served in a stop) */
+  addedAtEnd?: boolean;
+}
+
+export interface MechIssue {
+  kind: string;
+  /** s/lap lost */
+  loss: number;
+  /** chance per lap (in Race mode) that it turns into a retirement */
+  hazard: number;
+  since: number;
+}
+
+export interface Damage {
+  /** front wing: s/lap lost (0 = none). Fixable with a nose change at a stop. Visible to everyone. */
+  wing: number;
+  /** floor / sidepod / bargeboard: s/lap lost. Not fixable during the race. Not visible to rivals. */
+  floor: number;
+  mech: MechIssue | null;
+}
+
 export interface CarState {
   idx: number;
   driver: string;
@@ -252,12 +284,22 @@ export interface CarState {
   radioCooldown: Record<string, number>;
   outLap: boolean;
   paceFactor: number;
+  penalties: Penalty[];
+  /** track-limits offences this race */
+  trackLimits: number;
+  damage: Damage;
+  /** change the front wing at the next stop */
+  wingChange: boolean;
+  /** go through the pit lane to serve a drive-through at the next pit entry */
+  dtRequest: boolean;
+  /** currently in the pit lane serving a drive-through */
+  servingDT: boolean;
 }
 
 export interface RaceEvent {
   t: number;
   lap: number;
-  kind: 'flag' | 'pit' | 'dnf' | 'pass' | 'radio' | 'engineer' | 'info' | 'fastest';
+  kind: 'flag' | 'pit' | 'dnf' | 'pass' | 'radio' | 'engineer' | 'info' | 'fastest' | 'steward';
   text: string;
   car?: number;
   important?: boolean;
@@ -287,6 +329,8 @@ export interface RaceConfig {
   realGrid?: boolean;
   /** 'real' = real grid + scripted real VSCs/retirements, no random incidents */
   scenario?: 'random' | 'real';
+  /** contact, damage, penalties and non-terminal car problems: 0 = off, 1 = realistic (default), 2 = lots */
+  racingIncidents?: number;
 }
 
 export interface SimState {
@@ -320,4 +364,7 @@ export interface SimState {
   humans: number[];
   /** scripted neutralisations still to come (real-race replay) */
   scripted: { kind: 'sc' | 'vsc'; start: number; end: number }[];
+  /** debris on track after a crash: punctures possible in that mini-sector until `until` */
+  debris: { seg: number; until: number } | null;
+  penSeq: number;
 }

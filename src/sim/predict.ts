@@ -2,6 +2,7 @@ import { bestSet, chooseCompound } from './ai';
 import { teamById } from './data/grid2026';
 import { classify, currentLap, expectedPitLoss, laneTime, raceGap, segmentPhysics } from './engine';
 import { estimatedCar } from './estimate';
+import { pendingTime, WING_CHANGE } from './stewards';
 import { getTrack } from './track';
 import { fitTyres } from './tyres';
 import type { CarState, Compound, SimState } from './types';
@@ -34,7 +35,9 @@ export function projectCar(st: SimState, src: CarState, nLaps: number, stopAfter
       if (inLapPit || outLapPit) {
         lapT += laneTime(tr, seg.index);
         if (seg.index === boxSeg) {
-          lapT += team.pitMean;
+          // time penalties are served in the stop; a damaged wing is changed if requested
+          lapT += team.pitMean + pendingTime(src) + (src.wingChange && src.damage.wing > 0 ? WING_CHANGE.mean : 0);
+          c.damage = { ...c.damage, wing: src.wingChange ? 0 : c.damage.wing };
           const comp = compound ?? chooseCompound(c, tr.laps - currentLap(st, src) - L, undefined, false);
           const set = bestSet(c, comp) ?? { id: -1, compound: comp, usedLaps: 0, available: true };
           c.tyres = fitTyres(set);
@@ -72,7 +75,7 @@ export function pitWindow(st: SimState, carIdx: number, horizon = 8, compound?: 
   const mine = projectCar(st, me, H + 1);
   // rivals are projected from our estimate of their tyres and fuel, not their true state
   const proj = new Map(others.map((o) => [o.idx, projectCar(st, estimatedCar(st, o), H + 1)]));
-  const loss = expectedPitLoss(st, me);
+  const loss = expectedPitLoss(st, me) + pendingTime(me) + (me.wingChange && me.damage.wing > 0 ? WING_CHANGE.mean : 0);
   const rows: RejoinRow[] = [];
   for (let k = 1; k <= H; k++) {
     // gap of each car relative to us after our stop (positive = they're behind us)

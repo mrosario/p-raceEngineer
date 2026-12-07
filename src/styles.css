@@ -226,3 +226,15 @@ th.truth { border-bottom: 1px dashed #f5a524; }
 .conf-low { background: #4a3413; color: #f5a524; }
 .conf-medium { background: #1d3550; color: #6fb1ff; }
 .conf-high { background: #1f4d2f; color: var(--gain); }
+
+/* penalties & damage */
+.tag-pen, .tag-dt { background: #f5a524; color: #000; }
+.tag-dmg { background: #8a2b2b; }
+.ev-steward { color: #f5a524; }
+.issues { margin-top: 6px; padding: 6px 8px; border: 1px solid #5a3a12; background: #1d160c; border-radius: 4px; }
+.issues .row-between { gap: 8px; }
+.issues b.warn { color: #ff6b5b; }
+.tl-dots i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #333; margin-right: 2px; }
+.tl-dots i.on { background: #f5a524; }
+.tl-dots i.flag { background: #ff6b5b; }
+.inject select { background: #1b1f25; color: var(--text); border: 1px solid var(--line); border-radius: 3px; font-size: 11px; }

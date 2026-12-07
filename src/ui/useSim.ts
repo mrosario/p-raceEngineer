@@ -7,6 +7,7 @@ export interface AutoPause {
   flags: boolean;
   rivalStops: boolean;
   decision: boolean;
+  trouble: boolean;
 }
 
 export function useSim(cfg: RaceConfig) {
@@ -17,7 +18,7 @@ export function useSim(cfg: RaceConfig) {
   const [paused, setPaused] = useState(true);
   const [speed, setSpeed] = useState(4);
   const [pauseReason, setPauseReason] = useState<string | null>('Ready — press play for lights out');
-  const [autoPause, setAutoPause] = useState<AutoPause>({ flags: true, rivalStops: false, decision: false });
+  const [autoPause, setAutoPause] = useState<AutoPause>({ flags: true, rivalStops: false, decision: false, trouble: true });
   const pausedRef = useRef(paused);
   const speedRef = useRef(speed);
   const apRef = useRef(autoPause);
@@ -37,6 +38,10 @@ export function useSim(cfg: RaceConfig) {
     const shouldPause = (e: RaceEvent): string | null => {
       const ap = apRef.current;
       if (ap.flags && e.kind === 'flag' && /DEPLOYED/.test(e.text)) return e.text;
+      if (ap.trouble && e.car !== undefined && st.humans.includes(e.car)) {
+        if (e.kind === 'steward' && /PENALTY|BLACK FLAG/.test(e.text)) return e.text;
+        if (e.kind === 'radio' && /damage|PUNCTURE|problem/i.test(e.text)) return e.text;
+      }
       if (ap.rivalStops && e.kind === 'pit' && e.car !== undefined && !st.humans.includes(e.car)) {
         const me = st.cars[engineered.current];
         const o = st.cars[e.car];

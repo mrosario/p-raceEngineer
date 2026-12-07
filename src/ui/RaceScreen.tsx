@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { classify, neutralise } from '../sim/engine';
+import { inject } from '../sim/stewards';
 import { getTrack } from '../sim/track';
 import type { RaceConfig } from '../sim/types';
 import { CarPanel } from './CarPanel';
@@ -64,6 +65,9 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
           <label>
             <input type="checkbox" checked={sim.autoPause.decision} onChange={(e) => sim.setAutoPause({ ...sim.autoPause, decision: e.target.checked })} /> every lap before pit entry
           </label>
+          <label>
+            <input type="checkbox" checked={sim.autoPause.trouble} onChange={(e) => sim.setAutoPause({ ...sim.autoPause, trouble: e.target.checked })} /> my penalties & damage
+          </label>
         </div>
         <div className="tools small">
           <button title="Race control: deploy a Safety Car now (scenario testing)" onClick={() => neutralise(st, 'sc', 2)} disabled={st.chequered}>
@@ -72,6 +76,25 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
           <button title="Race control: deploy a Virtual Safety Car now" onClick={() => neutralise(st, 'vsc', 2)} disabled={st.chequered}>
             Trigger VSC
           </button>
+          <span className="inject" title="Scenario testing: give your car a problem">
+            <select
+              value=""
+              onChange={(e) => {
+                if (e.target.value) inject(st, me, e.target.value as Parameters<typeof inject>[2]);
+                sim.render();
+              }}
+              disabled={st.chequered}
+            >
+              <option value="">Inject…</option>
+              <option value="pen5">5 s penalty</option>
+              <option value="pen10">10 s penalty</option>
+              <option value="dt">Drive-through</option>
+              <option value="wing">Front wing damage</option>
+              <option value="floor">Floor damage</option>
+              <option value="mech">Gearbox problem</option>
+              <option value="puncture">Puncture</option>
+            </select>
+          </span>
           <button onClick={onExit}>New race</button>
         </div>
       </header>

@@ -15,13 +15,14 @@ npm run race 42                      # headless race with seed 42, printed to th
 npx tsx scripts/compare.ts 60        # 60 random races from the real grid vs the real race statistics
 npx tsx scripts/replay-real.ts 40    # 40 replays of the real-race scenario vs the real result
 npx tsx scripts/estimate-test.ts 8   # accuracy of the rival tyre estimates vs the hidden truth
+npx tsx scripts/incidents-test.ts 60 # per-race rates of contact, damage and penalties
 ```
 
 ## What's on screen
 
 | Panel | What it's for |
 |---|---|
-| **Timing tower** | Position, interval or gap to the leader, last and best lap (purple = fastest overall, green = personal best), tyre and age, stops, PIT/OUT/OT (Overtake Mode) flags. Click a car to make it the comparison **rival**. |
+| **Timing tower** | Position, interval or gap to the leader, last and best lap (purple = fastest overall, green = personal best), tyre and age, stops, PIT/OUT/OT (Overtake Mode) flags, pending penalties (+5s, DT) and visible front-wing damage (DMG). Click a car to make it the comparison **rival**. |
 | **Track map** | Live positions of all 22 cars and the pit lane. **Pit ghost** marks where you'd rejoin if you pitted right now: the point on track that is the current pit-loss behind you. **My mini-sectors** colours the track by your last lap (purple, green or yellow). |
 | **Lap times** | Green-flag laps for you and the rival. Shows degradation against fuel burn. |
 | **Deg analysis** | The strategist's degradation read. Lap times with the expected fuel burn, track evolution and visible lift-and-coast removed, a fitted line per stint, and the slope in s/lap ±1σ. Filled dots are clean laps; hollow dots are laps in dirty air, which aren't used in the fit. |
@@ -30,6 +31,7 @@ npx tsx scripts/estimate-test.ts 8   # accuracy of the rival tyre estimates vs t
 | **Mini-sectors** | Last lap and best times for 17 mini-sectors and 3 sectors, compared with the rival. |
 | **Tyre stints** | Every car's stints in race order. |
 | **Car telemetry** | Carcass and surface temperature and wear for all four tyres (blue = cold, green = in the window, red = overheating). Also the estimated tyre cost in s/lap split into compound, wear and temperature, the limiting axle, battery state of charge, fuel against target, and the physical gaps to the cars ahead and behind (free air or dirty air). |
+| **Penalties & damage** (car panel) | Time penalties still to serve, and whether the gap to the car behind covers them if you don't stop again. Also drive-through deadlines, track-limits strikes, front-wing and floor damage with their cost per lap, and any mechanical problem with its failure risk per lap and your chance of reaching the flag in each pace mode. |
 | **Controls** | Pace: Push / Race / Manage / Lift & coast. ERS: Driver (auto) / Harvest / Balanced / Attack. Defend on/off. **Box**: pick a tyre set. Before pit entry (T14) it boxes this lap; after that it carries to the next lap. You can cancel with "stay out". |
 | **Strategy → Pit window** | Box at the end of lap N, for the next 10 laps: where you'd rejoin, who you'd rejoin next to, and whether it's traffic or free air. Also shows free-air pace on the current tyres against fresh ones, which is your undercut power per lap. Rivals are projected from the estimate of their tyres (see below). |
 | **Strategy → Box now?** | Cars that are currently one pit-loss behind you on the road, including lapped cars, and their tyres. |
@@ -38,7 +40,9 @@ npx tsx scripts/estimate-test.ts 8   # accuracy of the rival tyre estimates vs t
 | **Rival tyres** | Each rival's compound, age and compounds used. Also their **estimated** deg rate and tyre life left (with a range and a confidence level), and whether they still have to stop. "Reveal true values" shows the hidden truth for a debrief. |
 | **Radio** | Driver and engineer messages (overheating, cold tyres, clipping, fuel, Overtake Mode, mistakes), race control, pit stops and passes. |
 
-Other tools: speeds from 1× to 64×; auto-pause on SC/VSC, on rival stops within ±2 places, or every lap before pit entry; buttons to trigger an SC or VSC for scenario testing; seeded races (same seed and same calls give the same race); an optional teammate to control; and an autopilot that lets the AI strategist drive so you can watch.
+In the pit-stop controls, you can tick "change front wing" to fit a new nose at the stop, and "Serve drive-through" sends the car through the pit lane.
+
+Other tools: speeds from 1× to 64×; auto-pause on SC/VSC, on rival stops within ±2 places, every lap before pit entry, or when your car gets a penalty or damage; buttons to trigger an SC or VSC for scenario testing; an "Inject…" menu that gives your car a penalty, damage or a gearbox problem; seeded races (same seed and same calls give the same race); an optional teammate to control; and an autopilot that lets the AI strategist drive so you can watch.
 
 ## The model
 
@@ -57,6 +61,22 @@ The race runs as an event loop over **17 mini-sectors per lap**. Each car's time
 - **Traffic and overtaking**: a car can't go through the car in front. It is held to a minimum gap and builds up "pressure" (how much faster it wanted to be). In the passing zones (T1, T3, the T9–10 chicane and T11) a pass is a probability that depends on that pressure, Overtake Mode, racecraft, whether the defender is defending, and the defender's battery. Lapped cars get blue flags.
 - **Pit stops**: lane time (about 17 s more than racing past, giving roughly 19–20 s total loss under green and about 11 s under SC), crew stationary time (mean and spread per team, with a 3% chance of a slow stop), and **double-stack queueing** when teammates pit on the same lap.
 - **SC/VSC**: from crashes and mechanical failures (Albert Park is SC-prone) or triggered by hand. Under a VSC everyone runs a delta. Under an SC the field bunches up behind the leader, tyres cool, and the race restarts at the line.
+- **Penalties** (`src/sim/stewards.ts`):
+  - **Time penalties (5 s or 10 s)** are served at your next stop: the car sits stationary for the penalty before the crew can work on it. If you don't stop again, the time is added at the flag, and the finishing order accounts for it.
+  - **Drive-throughs** cost about 17 s. They must be served within 3 laps, can't be taken under SC/VSC, and can't be combined with a stop. An unserved one means a black flag; one given in the last 3 laps becomes +20 s.
+  - **Track limits**: black-and-white flag on the 3rd offence, 5 s on the 4th, then another 5 s every 3 offences. Pushing, hot or worn tyres, and wing damage make offences more likely.
+  - **Where penalties come from**: causing a collision (5 s, 10 s or a drive-through), moving under braking when defending (5 s), unsafe release (likelier when another car is arriving in the pit lane), pit-lane speeding and jump starts.
+- **Contact and damage**:
+  - Closely fought moves can end in contact, especially on lap 1, when pushing, or against a defending car. The attacker usually damages its front wing; the other car may get a puncture or floor damage. In random races a heavy hit can retire the car and cause an SC/VSC.
+  - Kerb strikes and mistakes occasionally damage the floor or wing. Debris after a crash can cause punctures.
+  - **Front-wing damage** costs time in the corners and wears the front tyres faster. It can be fixed with a nose change at a stop (+5.5–9 s), and it is visible to everyone.
+  - **Floor damage** can't be fixed, and rivals can't see it.
+- **Mechanical problems** (gearbox, hydraulics, ERS cooling …): these cost time each lap and carry a per-lap chance of failure that depends on pace mode. Push is about 1.8×, Manage 0.55× and Lift & coast 0.3×. Nursing the car to the flag is a trade-off you make. AI cars manage theirs.
+- The AI handles all of this:
+  - It serves drive-throughs straight away.
+  - It boxes at once for heavy wing damage. It changes a moderately damaged wing at a stop when the time the wing costs over the rest of the race is more than the time a nose change takes.
+  - It manages a car with a mechanical problem.
+- Rates are estimates (`npx tsx scripts/incidents-test.ts 60`). A realistic random race averages about 1.8 contacts, 1.3 penalties and about 1 front-wing change. Set "Contact, damage & penalties" to Off for a clean strategy study. In the real-race replay, rival cars can still get penalties and damage, but they can't retire beyond the real retirements.
 - **Noise**: lap-to-lap consistency per driver, small mistakes, flat spots, and lap-1 incidents.
 - **AI strategists**: each AI car starts with a plan (mostly M→H one-stops, with H→M and soft-start two-stops mixed in). They box when the plan says, cover undercuts from the car behind, take cheap stops under SC/VSC, respond to tyre wear and the two-compound rule, and manage fuel, tyres and ERS.
 
@@ -98,6 +118,7 @@ Check: in 40 replays of the real scenario, the median winning time is 4982 s (re
 All numbers live in plain data files:
 
 - **Tyre temperatures and working windows**, the **ERS/battery model** and **dirty air**: no public data exists for these. They are physically plausible, not measured.
+- **Contact, damage and penalty rates**, and the lap-time cost of damage.
 - **Overtaking probabilities**, **driver consistency and error rates**, **pit crew times** (real stop times of 2.2–3.3 s are consistent with them), and **random incident rates**.
 - **Compound pace offsets** (S 0 / M +0.35 / H +0.55 s). The real-data fit can't separate them cleanly from the early-race traffic and fuel load.
 
@@ -117,6 +138,7 @@ src/sim/        pure TypeScript simulation (no UI); runs headless and in a Web W
   ai.ts         AI strategists
   predict.ts    free-air projections, pit window, undercut matrix, rejoin ghost
   estimate.ts   what the pit wall can know about rivals: deg fit from lap times, estimated tyre state
+  stewards.ts   penalties, contact, damage, mechanical problems
   whatif.ts     Monte Carlo runner (+ whatif.worker.ts)
   track.ts      track derivation and map geometry
   data/         track and grid data

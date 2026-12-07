@@ -1,5 +1,6 @@
 import { chance, rand, uniform, type Rng } from './rng';
 import { classify, currentLap, lapsDone, pushEvent, raceGap } from './engine';
+import { MECH_MODE, pendingDT } from './stewards';
 import { getTrack } from './track';
 import { COMPOUNDS, maxWear } from './tyres';
 import type { AiPlan, CarState, Compound, SimState, Track } from './types';
@@ -68,15 +69,19 @@ export function aiPitDecision(st: SimState, c: CarState) {
   const remaining = tr.laps - lap;
   if (remaining < 1) return;
 
+  const auto = !c.human || st.cfg.playerAutopilot || !!c.script;
+  if (auto && pendingDT(c)) c.dtRequest = true;
+
   if (c.script) {
     const stop = c.script.stops.find((s) => s.lap === lap);
     if (stop) {
       const set = bestSet(c, stop.compound) ?? c.sets.find((s) => s.available);
       if (set) c.pitRequest = { setId: set.id };
+      c.wingChange = c.damage.wing >= 0.2;
     }
     return;
   }
-  if (c.human && !st.cfg.playerAutopilot) return;
+  if (!auto) return;
 
   const plan = c.ai;
   const next = plan.stops[plan.doneStops];
@@ -86,7 +91,16 @@ export function aiPitDecision(st: SimState, c: CarState) {
   let want = false;
   let why = '';
 
-  if (w >= 0.97 && remaining > 2) {
+  // front wing damage: heavy → box now; moderate → box now if waiting for the planned stop costs more than an extra stop
+  const wing = c.damage.wing;
+  const lapsToNext = next ? Math.max(0, next.lap - lap) : remaining;
+  if (wing >= 0.7 && remaining > 3) {
+    want = true;
+    why = 'front wing damage';
+  } else if (wing >= 0.25 && remaining > 5 && wing * Math.min(lapsToNext, remaining) > 20) {
+    want = true;
+    why = 'front wing damage';
+  } else if (w >= 0.97 && remaining > 2) {
     want = true;
     why = 'tyres finished';
   } else if (used.size < 2 && remaining <= 3) {
@@ -119,6 +133,8 @@ export function aiPitDecision(st: SimState, c: CarState) {
   const set = bestSet(c, comp) ?? c.sets.find((s) => s.available);
   if (!set) return;
   c.pitRequest = { setId: set.id };
+  // change a damaged wing if what it costs over the rest of the race beats the ~7 s nose change
+  c.wingChange = wing > 0 && wing * remaining > 7;
   void why;
 }
 
@@ -179,6 +195,13 @@ export function aiModes(st: SimState, c: CarState, ersOnly = false) {
   else if (margin < 0.15) mode = 'manage';
   else if (wearAtTarget > 1.0 && target - lap > 2) mode = 'manage';
   else if (c.pitRequest || c.tyres.stintLaps < 1) mode = 'push';
+  // nurse a mechanical problem: the risk of failure falls sharply with pace
+  const m = c.damage.mech;
+  if (m && mode !== 'conserve') {
+    const lapsLeftNow = tr.laps - lap;
+    const pFailRace = 1 - (1 - m.hazard * MECH_MODE.race) ** lapsLeftNow;
+    mode = pFailRace > 0.5 ? 'conserve' : pFailRace > 0.15 ? 'manage' : mode === 'push' ? 'race' : mode;
+  }
   if (mode !== c.paceMode && c.human && !st.headless) pushEvent(st, 'engineer', `${c.driver} autopilot: pace mode ${mode}`, c.idx);
   c.paceMode = mode;
 }

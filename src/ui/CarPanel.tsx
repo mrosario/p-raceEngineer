@@ -1,4 +1,5 @@
-import { currentLap, lapsDone, requestPit, SOC_MAX } from '../sim/engine';
+import { classify, currentLap, lapsDone, raceGap, requestPit, SOC_MAX } from '../sim/engine';
+import { MECH_MODE, pendingDT, pendingTime, WING_CHANGE } from '../sim/stewards';
 import { getTrack } from '../sim/track';
 import { COMPOUNDS, tempPenalty, tyrePenalty, wearPenalty } from '../sim/tyres';
 import type { ErsMode, PaceMode, SimState } from '../sim/types';
@@ -32,6 +33,17 @@ export function CarPanel({ st, idx, onChange }: { st: SimState; idx: number; onC
   const wearTerm = c.tyres.wear.map((w) => wearPenalty(w, comp));
   const tempTerm = c.tyres.carcass.map((T) => tempPenalty(T, comp));
   const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  const penT = pendingTime(c);
+  const dt = pendingDT(c);
+  const dmg = c.damage;
+  const order = classify(st);
+  const behindIdx = order[order.indexOf(idx) + 1];
+  const behind = behindIdx !== undefined ? st.cars[behindIdx] : null;
+  const gapBehindRace = behind && behind.status === 'running' ? raceGap(st, c, behind) : null;
+  const mech = dmg.mech;
+  const lapsToGo = tr.laps - lap + 1;
+  const pFinish = mech ? (1 - mech.hazard * MECH_MODE[c.paceMode]) ** lapsToGo : 1;
+  const hasIssues = penT > 0 || !!dt || dmg.wing > 0 || dmg.floor > 0 || !!mech || c.trackLimits > 0 || c.penalties.length > 0;
 
   return (
     <div className="panel car">
@@ -102,6 +114,80 @@ export function CarPanel({ st, idx, onChange }: { st: SimState; idx: number; onC
         </div>
       </div>
 
+      {hasIssues && (
+        <div className="issues small">
+          {(penT > 0 || dt) && (
+            <div>
+              <b className="warn">PENALTY</b>{' '}
+              {penT > 0 && (
+                <>
+                  <b>{penT} s</b> to serve — the car sits stationary for it at the next stop. No more stops? It's added at the flag:{' '}
+                  {gapBehindRace && gapBehindRace.laps === 0 ? (
+                    <>
+                      gap to {behind!.driver} behind is <b className={gapBehindRace.gap > penT ? 'gain' : 'loss'}>{gapBehindRace.gap.toFixed(1)} s</b>
+                      {gapBehindRace.gap > penT ? ' (enough)' : ` (need ${(penT - gapBehindRace.gap + 0.1).toFixed(1)} s more)`}.
+                    </>
+                  ) : (
+                    'nobody close behind.'
+                  )}
+                </>
+              )}
+              {dt && (
+                <div>
+                  <b>Drive-through</b> ({dt.reason}) — serve by the end of lap <b>{dt.deadlineLap}</b> or it's a black flag. Costs ≈{(tr.laneDelta + 0.5).toFixed(0)} s, can't be
+                  served under SC/VSC or combined with a stop.
+                </div>
+              )}
+            </div>
+          )}
+          {c.trackLimits > 0 && (
+            <div className="row-between">
+              <span>
+                Track limits{' '}
+                <span className="tl-dots">
+                  {[1, 2, 3, 4].map((k) => (
+                    <i key={k} className={k <= c.trackLimits ? (k >= 3 ? 'flag' : 'on') : ''} />
+                  ))}
+                </span>{' '}
+                {c.trackLimits}
+                {c.trackLimits >= 3 ? ' — black-and-white flag shown' : ''}
+              </span>
+              <span className="dim">4th = 5 s, then +5 s every 3. Pushing and hot/worn tyres make it likelier.</span>
+            </div>
+          )}
+          {(dmg.wing > 0 || dmg.floor > 0) && (
+            <div>
+              <b className="warn">DAMAGE</b>
+              {dmg.wing > 0 && <> front wing ≈<b>{dmg.wing.toFixed(2)} s/lap</b> (+front tyre wear; change it at a stop: +{WING_CHANGE.lo}–{WING_CHANGE.hi} s)</>}
+              {dmg.wing > 0 && dmg.floor > 0 && ' · '}
+              {dmg.floor > 0 && <> floor ≈<b>{dmg.floor.toFixed(2)} s/lap</b> (can't be fixed)</>}
+              {dmg.wing > 0 && (
+                <div className="dim">
+                  Over the {lapsToGo} laps left the wing costs ≈{(dmg.wing * lapsToGo).toFixed(0)} s — a nose change at a planned stop costs ≈{WING_CHANGE.mean} s, an extra stop ≈
+                  {(tr.laneDelta + 3 + WING_CHANGE.mean).toFixed(0)} s.
+                </div>
+              )}
+            </div>
+          )}
+          {mech && (
+            <div>
+              <b className="warn">{mech.kind.toUpperCase()} PROBLEM</b> since L{mech.since}: ≈{mech.loss.toFixed(2)} s/lap. Failure risk{' '}
+              <b>{(mech.hazard * MECH_MODE[c.paceMode] * 100).toFixed(1)}%/lap</b> in {c.paceMode} mode → chance of reaching the flag ≈<b>{(pFinish * 100).toFixed(0)}%</b>
+              <span className="dim">
+                {' '}
+                (Push {((1 - mech.hazard * MECH_MODE.push) ** lapsToGo * 100).toFixed(0)}% · Race {((1 - mech.hazard) ** lapsToGo * 100).toFixed(0)}% · Manage{' '}
+                {((1 - mech.hazard * MECH_MODE.manage) ** lapsToGo * 100).toFixed(0)}% · L&C {((1 - mech.hazard * MECH_MODE.conserve) ** lapsToGo * 100).toFixed(0)}%)
+              </span>
+            </div>
+          )}
+          {c.penalties.filter((p) => p.served).length > 0 && (
+            <div className="dim">
+              Served: {c.penalties.filter((p) => p.served).map((p) => `${p.kind === 'dt' ? 'drive-through' : `${p.secs} s`} (${p.reason})${p.addedAtEnd ? ' added at flag' : ''}`).join(', ')}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="controls">
         <label>Pace</label>
         <div className="btn-row">
@@ -140,6 +226,21 @@ export function CarPanel({ st, idx, onChange }: { st: SimState; idx: number; onC
             </button>
           ))}
         </div>
+        <div className="btn-row">
+          {dmg.wing > 0 && (
+            <label className="small" title="Fit a new nose at the next stop. Removes the wing damage; adds 5.5–9 s to the stop.">
+              <input type="checkbox" checked={c.wingChange} onChange={(e) => { c.wingChange = e.target.checked; onChange(); }} /> Change front wing at the stop (+~{WING_CHANGE.mean} s)
+            </label>
+          )}
+          {dt && (
+            <button className={c.dtRequest ? 'on' : ''} disabled={c.status !== 'running'} onClick={() => { c.dtRequest = !c.dtRequest; onChange(); }}>
+              {c.dtRequest ? 'Drive-through called — cancel' : 'Serve drive-through'}
+            </button>
+          )}
+        </div>
+        {(penT > 0 || (c.wingChange && dmg.wing > 0)) && c.pitRequest && (
+          <div className="small warn">Stop will include {[penT ? `${penT} s penalty` : '', c.wingChange && dmg.wing > 0 ? 'a new front wing' : ''].filter(Boolean).join(' and ')}.</div>
+        )}
         {c.pitRequest ? (
           <div className="box-call">
             <b>BOX {committed && !c.inPit ? 'NEXT LAP' : c.inPit ? 'IN PROGRESS' : 'THIS LAP'}</b> for {boxSet && COMPOUNDS[boxSet.compound].name}s

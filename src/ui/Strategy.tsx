@@ -3,6 +3,7 @@ import { bestSet, chooseCompound } from '../sim/ai';
 import { classify, currentLap, expectedPitLoss, physicalGapBehind, raceGap } from '../sim/engine';
 import { estimateTyres, isOwnTeam } from '../sim/estimate';
 import { pitWindow, projectCar, undercutMatrix } from '../sim/predict';
+import { pendingTime, WING_CHANGE } from '../sim/stewards';
 import { getTrack } from '../sim/track';
 import { COMPOUNDS, maxWear } from '../sim/tyres';
 import type { Compound, SimState } from '../sim/types';
@@ -82,6 +83,8 @@ function PitWindowView({ st, me }: { st: SimState; me: number }) {
         <span>
           Box for <CompoundPicker value={k} onChange={setComp} st={st} me={me} /> · pit loss now <b>{loss.toFixed(1)}s</b>
           {st.flag !== 'green' && <b className="ot"> ({st.flag.toUpperCase()} — cheap stop!)</b>}
+          {pendingTime(c) > 0 && <b className="warn"> +{pendingTime(c)}s penalty</b>}
+          {c.wingChange && c.damage.wing > 0 && <b className="warn"> +{WING_CHANGE.mean}s nose</b>}
         </span>
         <span className="dim">currently P{myPos}</span>
       </div>

@@ -86,6 +86,8 @@ export interface TyreCtx {
   bias: [number, number, number, number];
   /** 0..1 how much the track has rubbered in */
   evo: number;
+  /** extra front wear (e.g. a damaged front wing makes the fronts slide) */
+  frontWear?: number;
 }
 
 const SIDE_LOAD = { slow: 3, medium: 4, fast: 5, straight: 0 };
@@ -126,7 +128,7 @@ export function updateTyres(t: TyreState, seg: Segment, dt: number, ctx: TyreCtx
       ctx.tyreMgmt *
       ctx.bias[i] *
       (1 + 0.045 * Math.max(0, t.carcass[i] - c.hi)) *
-      (front ? 1 + 0.35 * ctx.dirty : 1 + 0.1 * ctx.dirty) *
+      (front ? (1 + 0.35 * ctx.dirty) * (ctx.frontWear ?? 1) : 1 + 0.1 * ctx.dirty) *
       (0.94 + (0.12 * ctx.fuel) / 70) *
       (1 + 0.015 * (ctx.trackTemp - 35)) *
       (1.08 - 0.12 * ctx.evo);

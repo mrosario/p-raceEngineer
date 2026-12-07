@@ -5,7 +5,7 @@ const N = Number(process.argv[2] ?? 40);
 const pos: Record<string, number[]> = {};
 const times: number[] = [];
 for (let s = 1; s <= N; s++) {
-  const st = createRace({ trackId: 'aus', playerDriver: 'RUS', seed: s, trackTemp: 36, incidentRate: 1, playerAutopilot: true, controlTeammate: false, scenario: 'real' }, true);
+  const st = createRace({ trackId: 'aus', playerDriver: 'RUS', seed: s, trackTemp: 36, incidentRate: 1, playerAutopilot: true, controlTeammate: false, scenario: 'real', racingIncidents: 0 }, true);
   runToEnd(st);
   classify(st).forEach((i, k) => (pos[st.cars[i].driver] ??= []).push(st.cars[i].status === 'dnf' ? 99 : k + 1));
   times.push(st.cars[classify(st)[0]].finishTime!);
