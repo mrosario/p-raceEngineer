@@ -69,6 +69,7 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
   /** in the single combined panel: which group is showing */
   const [group, setGroup] = useState<'analysis' | 'strategy'>('analysis');
   const [showResults, setShowResults] = useState(true);
+  const [mapBig, setMapBig] = useState(false);
   const focus = [...st.humans, ...(rv !== null ? [rv] : [])];
   const split = useWindowWidth() >= SPLIT_WIDTH;
   const ap = sim.autoPause;
@@ -179,9 +180,9 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
           <TimingTower st={st} me={me} rival={rv} onSelect={select} />
         </aside>
         <main className="col-mid">
-          <div className="mid-top">
-            <TrackMap st={st} me={me} rival={rv} />
-            <EventLog st={st} />
+          <div className={`mid-top ${mapBig ? 'big' : ''}`}>
+            <TrackMap st={st} me={me} rival={rv} big={mapBig} onToggleBig={() => setMapBig(!mapBig)} />
+            {!mapBig && <EventLog st={st} />}
           </div>
           {split ? (
             <div className="workspace split">

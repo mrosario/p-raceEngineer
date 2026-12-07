@@ -1,5 +1,6 @@
 import { classify } from '../sim/engine';
 import { fitAllStints } from '../sim/estimate';
+import { bestSectors, timingColor } from './timing';
 import { getTrack } from '../sim/track';
 import { COMPOUNDS } from '../sim/tyres';
 import type { SimState } from '../sim/types';
@@ -258,13 +259,25 @@ export function MiniSectorTable({ st, me, rival }: { st: SimState; me: number; r
   const b = rival !== null ? st.cars[rival] : null;
   const la = a.laps.at(-1);
   const lb = b?.laps.at(-1);
-  const cls = (t: number | undefined, best: number) => (t === undefined ? '' : t <= st.bestSegs[best] + 1e-6 ? 'purple' : '');
-  const rows: { name: string; segs: (number | undefined)[]; sectors?: number[]; mine?: boolean }[] = [
-    { name: `${a.driver} last`, segs: la?.segs ?? [], sectors: la?.sectors, mine: true },
-    { name: `${a.driver} best`, segs: a.bestSegs },
+  const bs = bestSectors(st);
+  const clean = (l: typeof la) => !!l && !l.pitIn && !l.pitOut && l.flag === 'green' && l.lap > 1;
+  type Row = { name: string; segs: (number | undefined)[]; sectors?: number[]; mine?: boolean; car?: number; colour: boolean };
+  const rows: Row[] = [
+    { name: `${a.driver} last`, segs: la?.segs ?? [], sectors: la?.sectors, mine: true, car: a.idx, colour: clean(la) },
+    { name: `${a.driver} best`, segs: a.bestSegs, sectors: bs.perCar[a.idx], car: a.idx, colour: true },
   ];
-  if (b) rows.push({ name: `${b.driver} last`, segs: lb?.segs ?? [], sectors: lb?.sectors }, { name: `${b.driver} best`, segs: b.bestSegs });
-  rows.push({ name: 'Session best', segs: st.bestSegs });
+  if (b) rows.push({ name: `${b.driver} last`, segs: lb?.segs ?? [], sectors: lb?.sectors, car: b.idx, colour: clean(lb) }, { name: `${b.driver} best`, segs: b.bestSegs, sectors: bs.perCar[b.idx], car: b.idx, colour: true });
+  rows.push({ name: 'Race best', segs: st.bestSegs, sectors: bs.overall, colour: true });
+  const segCls = (r: Row, i: number) => {
+    if (!r.colour) return 't-none';
+    const personal = r.car !== undefined ? st.cars[r.car].bestSegs[i] : st.bestSegs[i];
+    return `t-${timingColor(r.segs[i], st.bestSegs[i], personal)}`;
+  };
+  const secCls = (r: Row, k: number) => {
+    if (!r.colour || !r.sectors) return 't-none';
+    const personal = r.car !== undefined ? bs.perCar[r.car][k] : bs.overall[k];
+    return `t-${timingColor(r.sectors[k], bs.overall[k], personal)}`;
+  };
   return (
     <div className="minis">
       <table>
@@ -286,12 +299,12 @@ export function MiniSectorTable({ st, me, rival }: { st: SimState; me: number; r
             <tr key={r.name} className={r.mine ? 'mine' : ''}>
               <td className="drv">{r.name}</td>
               {tr.segs.map((_, i) => (
-                <td key={i} className={`num ${cls(r.segs[i], i)}`}>
+                <td key={i} className={`num cell ${segCls(r, i)}`}>
                   {r.segs[i] !== undefined && isFinite(r.segs[i]!) ? r.segs[i]!.toFixed(2) : '—'}
                 </td>
               ))}
               {[0, 1, 2].map((k) => (
-                <td key={k} className="num">{r.sectors ? r.sectors[k].toFixed(3) : ''}</td>
+                <td key={k} className={`num cell ${secCls(r, k)}`}>{r.sectors && isFinite(r.sectors[k]) ? r.sectors[k].toFixed(3) : ''}</td>
               ))}
             </tr>
           ))}
@@ -318,7 +331,11 @@ export function MiniSectorTable({ st, me, rival }: { st: SimState; me: number; r
           )}
         </tbody>
       </table>
-      <p className="hint">Mini-sector times (s). Purple = fastest of the race. Last laps include in/out laps and traffic — check the context.</p>
+      <p className="hint">
+        Mini-sector and sector times (s), coloured as on the live timing screens: <b className="purple">purple</b> = fastest of anyone in the race,{' '}
+        <b className="green">green</b> = that driver's personal best, <b style={{ color: 'var(--yellow)' }}>yellow</b> = slower. In/out laps and SC/VSC laps aren't
+        coloured. For every driver live, use <b>Sectors</b> in the timing tower.
+      </p>
     </div>
   );
 }
