@@ -1,4 +1,5 @@
 import { classify, currentLap, runToEnd } from './engine';
+import { obscureRivals } from './estimate';
 import { getTrack } from './track';
 import type { Compound, SimState } from './types';
 
@@ -14,6 +15,8 @@ export interface WhatIfRequest {
   options: WhatIfOption[];
   runs: number;
   incidents: boolean;
+  /** use the true hidden state of rivals instead of our estimate (debrief / cheat) */
+  trueState?: boolean;
 }
 
 export interface WhatIfResult {
@@ -48,6 +51,8 @@ export function runWhatIf(req: WhatIfRequest, onProgress?: (done: number, total:
       if (!req.incidents) {
         for (const c of s.cars) if (c.failKind) { c.failAt = null; c.failKind = null; }
       }
+      // rivals' tyre wear is drawn from our estimate (same draw for every option in run r)
+      if (!req.trueState) obscureRivals(s, { s: (0x51ed27 ^ Math.imul(r + 3, 0x27d4eb2f)) | 0 });
       const car = s.cars[req.car];
       if (opt.stops) {
         car.script = { stops: opt.stops };

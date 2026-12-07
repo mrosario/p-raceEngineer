@@ -3,7 +3,7 @@ import { classify, neutralise } from '../sim/engine';
 import { getTrack } from '../sim/track';
 import type { RaceConfig } from '../sim/types';
 import { CarPanel } from './CarPanel';
-import { GapTrace, LapTimeChart, MiniSectorTable, RaceHistoryChart, StintChart } from './charts';
+import { DegChart, GapTrace, LapTimeChart, MiniSectorTable, RaceHistoryChart, StintChart } from './charts';
 import { EventLog } from './EventLog';
 import { fmtClock } from './fmt';
 import { Results } from './Results';
@@ -13,7 +13,7 @@ import { TrackMap } from './TrackMap';
 import { useSim } from './useSim';
 
 const SPEEDS = [1, 2, 4, 8, 16, 32, 64];
-type ChartTab = 'laps' | 'history' | 'gap' | 'minis' | 'stints';
+type ChartTab = 'laps' | 'deg' | 'history' | 'gap' | 'minis' | 'stints';
 
 export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => void }) {
   const sim = useSim(cfg);
@@ -92,6 +92,7 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
                 {(
                   [
                     ['laps', 'Lap times'],
+                    ['deg', 'Deg analysis'],
                     ['history', 'Race history'],
                     ['gap', 'Gap trace vs rival'],
                     ['minis', 'Mini-sectors'],
@@ -106,6 +107,7 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
               <span className="dim small">rival: {rv !== null ? st.cars[rv].driver : '—'} (click the tower)</span>
             </div>
             {chart === 'laps' && <LapTimeChart st={st} cars={focus} />}
+            {chart === 'deg' && <DegChart st={st} cars={focus} />}
             {chart === 'history' && <RaceHistoryChart st={st} focus={focus} />}
             {chart === 'gap' && <GapTrace st={st} me={me} rival={rv} />}
             {chart === 'minis' && <MiniSectorTable st={st} me={me} rival={rv} />}

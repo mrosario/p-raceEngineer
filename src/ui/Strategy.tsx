@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { bestSet, chooseCompound } from '../sim/ai';
 import { classify, currentLap, expectedPitLoss, physicalGapBehind, raceGap } from '../sim/engine';
+import { estimateTyres, isOwnTeam } from '../sim/estimate';
 import { pitWindow, projectCar, undercutMatrix } from '../sim/predict';
 import { getTrack } from '../sim/track';
 import { COMPOUNDS, maxWear } from '../sim/tyres';
@@ -118,7 +119,7 @@ function PitWindowView({ st, me }: { st: SimState; me: number }) {
         {tr.laps - currentLap(st, c) > COMPOUNDS[k].life * 0.95 && <b className="warn"> {COMPOUNDS[k].name}s won't reach the flag from here — plan another stop.</b>}
       </div>
       <p className="hint">
-        Assumes free air and no other stops; others' pace is projected from their current tyres. Rejoin gaps are race gaps — check the "Box now?" tab for
+        Assumes free air and no other stops; others' pace is projected from our estimate of their tyres (from lap times). Rejoin gaps are race gaps — check the "Box now?" tab for
         physical traffic (incl. lapped cars).
       </p>
     </div>
@@ -239,7 +240,8 @@ function UndercutView({ st, me, rival }: { st: SimState; me: number; rival: numb
       <p className="hint">
         Each cell: your position relative to {r.driver} once both have stopped (green = you're ahead by that much, red = behind). Rows = the lap you box,
         columns = the lap they box. Below the diagonal you stop first (undercut); above it you stay out longer (overcut). Free-air projection with
-        mean stop times and both cars' real tyre states — traffic and stop errors can swing it.
+        mean stop times, your real tyre state and <b>our estimate</b> of {r.driver}'s tyres (see Rival tyres) — a wrong deg read, traffic and stop errors
+        can all swing it.
       </p>
     </div>
   );
@@ -257,9 +259,10 @@ function WhatIfView({ st, me, setPaused }: { st: SimState; me: number; setPaused
   const [step, setStep] = useState(2);
   const [runs, setRuns] = useState(30);
   const [incidents, setIncidents] = useState(true);
+  const [trueState, setTrueState] = useState(false);
   const [secondStop, setSecondStop] = useState<Compound | 'none'>('none');
   const [busy, setBusy] = useState<string | null>(null);
-  const [res, setRes] = useState<{ lap: number; results: WhatIfResult[] } | null>(null);
+  const [res, setRes] = useState<{ lap: number; results: WhatIfResult[]; trueState: boolean } | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const start = Math.max(lap + (c.seg >= tr.pitEntrySeg ? 1 : 0), lap + from);
 
@@ -290,11 +293,11 @@ function WhatIfView({ st, me, setPaused }: { st: SimState; me: number; setPaused
       if (e.data.type === 'progress') setBusy(`${e.data.done}/${e.data.total} races`);
       else {
         setBusy(null);
-        setRes({ lap, results: e.data.results });
+        setRes({ lap, results: e.data.results, trueState });
         w.terminate();
       }
     };
-    w.postMessage({ state: st, car: me, options, runs, incidents });
+    w.postMessage({ state: st, car: me, options, runs, incidents, trueState });
   };
 
   const nCars = st.cars.length;
@@ -320,6 +323,9 @@ function WhatIfView({ st, me, setPaused }: { st: SimState; me: number; setPaused
         <label>
           <input type="checkbox" checked={incidents} onChange={(e) => setIncidents(e.target.checked)} /> random SC/VSC & DNFs
         </label>
+        <label title="Normally rivals' tyre wear is drawn from our estimate in each run. Tick to use their true (hidden) state instead.">
+          <input type="checkbox" checked={trueState} onChange={(e) => setTrueState(e.target.checked)} /> true rival state (cheat)
+        </label>
         <label>
           2nd stop{' '}
           <select value={secondStop} onChange={(e) => setSecondStop(e.target.value as Compound | 'none')}>
@@ -336,7 +342,8 @@ function WhatIfView({ st, me, setPaused }: { st: SimState; me: number; setPaused
       {res && (
         <div>
           <p className="small dim">
-            From lap {res.lap}: each option replays the rest of the race {runs}× (same random seeds across options). Rivals use the AI strategist.
+            From lap {res.lap}: each option replays the rest of the race {runs}× (same random seeds across options). Rivals use the AI strategist;
+            their tyre wear is {res.trueState ? 'their TRUE state (cheat mode)' : 'drawn from our lap-time estimate, so the spread includes what we don\'t know'}.
           </p>
           <table className="data whatif">
             <thead>
@@ -389,48 +396,83 @@ function WhatIfView({ st, me, setPaused }: { st: SimState; me: number; setPaused
 function RivalsView({ st, me }: { st: SimState; me: number }) {
   const tr = getTrack(st.cfg.trackId);
   const order = classify(st);
+  const [reveal, setReveal] = useState(false);
+  const lapKey = st.leaderLap;
+  const ests = useMemo(() => new Map(st.cars.map((o) => [o.idx, o.status === 'running' ? estimateTyres(st, o) : null])), [lapKey, st]);
   return (
-    <table className="data">
-      <thead>
-        <tr>
-          <th>P</th>
-          <th>Car</th>
-          <th>Tyre</th>
-          <th>Stops</th>
-          <th>Used</th>
-          <th>Est. tyre life left</th>
-          <th>Needs to stop?</th>
-          <th>Gap to you</th>
-        </tr>
-      </thead>
-      <tbody>
-        {order.map((i, k) => {
-          const o = st.cars[i];
-          if (o.status === 'dnf') return null;
-          const spec = COMPOUNDS[o.tyres.compound];
-          const left = Math.max(0, Math.round((1 - maxWear(o.tyres)) * spec.life));
-          const lapsToGo = tr.laps - currentLap(st, o);
-          const used = new Set(o.stints.map((s) => s.compound));
-          const needs = used.size < 2 ? 'yes (compound rule)' : left < lapsToGo ? 'yes (tyre life)' : 'no';
-          const g = i === me ? null : raceGap(st, st.cars[me], o);
-          return (
-            <tr key={i} className={i === me ? 'mine' : ''}>
-              <td>{k + 1}</td>
-              <td>
-                <span className="teambar" style={{ background: teamColor(o) }} /> {o.driver}
-              </td>
-              <td>
-                <Tyre c={o.tyres.compound} age={o.tyres.age} />
-              </td>
-              <td>{o.pitStops}</td>
-              <td>{[...used].join(' ')}</td>
-              <td>~{left} laps</td>
-              <td className={needs === 'no' ? 'dim' : ''}>{needs}</td>
-              <td>{g ? (g.laps ? `${g.laps} lap` : fmtGap(g.gap)) : '—'}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div>
+      <div className="row-between">
+        <span className="small">
+          Rival wear, fuel and battery are hidden. Tyre life is <b>estimated from their lap times</b>: clean laps only, with fuel burn, track evolution
+          and visible lift-and-coast removed. Ranges are ±1σ.
+        </span>
+        <label className="small nowrap">
+          <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Reveal true values (debrief)
+        </label>
+      </div>
+      <table className="data">
+        <thead>
+          <tr>
+            <th>P</th>
+            <th>Car</th>
+            <th>Tyre</th>
+            <th>Used</th>
+            <th title="Fuel-corrected lap time lost per lap of tyre age, this stint">Deg s/lap</th>
+            <th title="Clean laps in the fit / laps in the stint">Clean laps</th>
+            <th>Est. life left</th>
+            {reveal && <th className="truth">True life left</th>}
+            <th>Needs to stop?</th>
+            <th>Gap to you</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.map((i, k) => {
+            const o = st.cars[i];
+            if (o.status === 'dnf') return null;
+            const own = isOwnTeam(st, o);
+            const e = ests.get(i);
+            const spec = COMPOUNDS[o.tyres.compound];
+            const trueLeft = Math.max(0, Math.round((1 - maxWear(o.tyres)) * spec.life));
+            const lapsToGo = tr.laps - currentLap(st, o);
+            const used = new Set(o.stints.map((s) => s.compound));
+            const lo = own || !e ? trueLeft : Math.round(e.lifeLo);
+            const hi = own || !e ? trueLeft : Math.round(e.lifeHi);
+            const needs = used.size < 2 ? 'yes (compound rule)' : hi < lapsToGo ? 'yes (tyre life)' : lo < lapsToGo ? 'probably' : 'no';
+            const g = i === me ? null : raceGap(st, st.cars[me], o);
+            const stintLaps = e ? e.stint.points.length : 0;
+            return (
+              <tr key={i} className={i === me ? 'mine' : ''}>
+                <td>{k + 1}</td>
+                <td>
+                  <span className="teambar" style={{ background: teamColor(o) }} /> {o.driver}
+                </td>
+                <td>
+                  <Tyre c={o.tyres.compound} age={o.tyres.age} />
+                </td>
+                <td>{[...used].join(' ')}</td>
+                <td className="mono">
+                  {e ? (
+                    <span className={e.confidence === 'prior' ? 'dim' : ''} title={e.confidence === 'prior' ? 'Too few clean laps: showing the compound prior' : `raw fit ${isFinite(e.stint.rawSlope) ? e.stint.rawSlope.toFixed(3) : '—'}`}>
+                      {e.stint.slope.toFixed(3)} ±{e.stint.slopeSD.toFixed(3)}
+                    </span>
+                  ) : '—'}
+                </td>
+                <td className="small">
+                  {e ? `${e.stint.n}/${stintLaps}` : '—'} <span className={`conf conf-${e?.confidence}`}>{e?.confidence}</span>
+                </td>
+                <td>{own ? <span title="Our car: measured, not estimated">{trueLeft} laps (ours)</span> : lo === hi ? `~${lo} laps` : `${lo}–${hi} laps`}</td>
+                {reveal && <td className="truth">{trueLeft} laps</td>}
+                <td className={needs === 'no' ? 'dim' : ''}>{needs}</td>
+                <td>{g ? (g.laps ? `${g.laps} lap` : fmtGap(g.gap)) : '—'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="hint">
+        Hard-tyre deg (~0.03 s/lap) is small next to ~0.3 s of lap-to-lap noise, so it takes 10+ clean laps to read it — and laps in dirty air don't count.
+        Until then the estimate leans on the pre-race prior (what this compound usually does here). A car stuck in traffic is a car you can't read.
+      </p>
+    </div>
   );
 }

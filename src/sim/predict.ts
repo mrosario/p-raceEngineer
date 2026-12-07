@@ -1,6 +1,7 @@
 import { bestSet, chooseCompound } from './ai';
 import { teamById } from './data/grid2026';
 import { classify, currentLap, expectedPitLoss, laneTime, raceGap, segmentPhysics } from './engine';
+import { estimatedCar } from './estimate';
 import { getTrack } from './track';
 import { fitTyres } from './tyres';
 import type { CarState, Compound, SimState } from './types';
@@ -69,7 +70,8 @@ export function pitWindow(st: SimState, carIdx: number, horizon = 8, compound?: 
   const H = Math.min(horizon, tr.laps - lap);
   if (H < 1) return [];
   const mine = projectCar(st, me, H + 1);
-  const proj = new Map(others.map((o) => [o.idx, projectCar(st, o, H + 1)]));
+  // rivals are projected from our estimate of their tyres and fuel, not their true state
+  const proj = new Map(others.map((o) => [o.idx, projectCar(st, estimatedCar(st, o), H + 1)]));
   const loss = expectedPitLoss(st, me);
   const rows: RejoinRow[] = [];
   for (let k = 1; k <= H; k++) {
@@ -112,7 +114,8 @@ export function undercutMatrix(st: SimState, meIdx: number, rivalIdx: number, sp
   const rg = raceGap(st, rv, me);
   const g0 = rg.laps === 0 ? rg.gap : NaN;
   const mine = Array.from({ length: n }, (_, i) => cum(projectCar(st, me, H, i + 1), H));
-  const theirs = Array.from({ length: n }, (_, j) => cum(projectCar(st, rv, H, j + 1), H));
+  const rvEst = estimatedCar(st, rv);
+  const theirs = Array.from({ length: n }, (_, j) => cum(projectCar(st, rvEst, H, j + 1), H));
   const grid = mine.map((m) => theirs.map((r) => g0 + m - r));
   return { laps: Array.from({ length: n }, (_, i) => lap + i), gap0: g0, grid };
 }

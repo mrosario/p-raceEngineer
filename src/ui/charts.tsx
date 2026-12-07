@@ -1,4 +1,5 @@
 import { classify } from '../sim/engine';
+import { fitAllStints } from '../sim/estimate';
 import { getTrack } from '../sim/track';
 import { COMPOUNDS } from '../sim/tyres';
 import type { SimState } from '../sim/types';
@@ -365,6 +366,100 @@ export function StintChart({ st }: { st: SimState }) {
         ))}
       </svg>
       <p className="hint">Tyre stints in race order (number = laps on the set, * = used set). Shows who has stopped, who's extending, and the offset strategies.</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Degradation analysis: fuel-corrected lap times with a fitted line per stint (the strategist's deg read)
+
+export function DegChart({ st, cars }: { st: SimState; cars: number[] }) {
+  const tr = getTrack(st.cfg.trackId);
+  const fits = cars.map((i) => ({ c: st.cars[i], stints: fitAllStints(st, st.cars[i]) }));
+  const ys = fits.flatMap((f) => f.stints.flatMap((s) => s.points.filter((p) => p.cls !== 'excluded').map((p) => p.corr)));
+  const sorted = [...ys].sort((a, b) => a - b);
+  const lo = sorted.length ? sorted[Math.floor(sorted.length * 0.03)] : 80;
+  const hi = sorted.length ? sorted[Math.floor(sorted.length * 0.97)] : 84;
+  const y0 = Math.floor((lo - 0.4) * 4) / 4;
+  const y1 = Math.max(y0 + 2, Math.ceil((hi + 0.4) * 4) / 4);
+  const H = 260;
+  const m = { l: 56, r: 12, t: 10, b: 24 };
+  const sx = (x: number) => m.l + ((x - 1) / (tr.laps - 1)) * (W - m.l - m.r);
+  const sy = (y: number) => m.t + (1 - (y - y0) / (y1 - y0)) * (H - m.t - m.b);
+  const clampY = (y: number) => Math.max(y0, Math.min(y1, y));
+  const yt = niceTicks(y0, y1, 5);
+  return (
+    <div>
+      <Legend items={fits.map((f) => ({ name: f.c.driver, color: teamColor(f.c) }))} />
+      <svg viewBox={`0 0 ${W} ${H}`} className="chart">
+        {neutralBands(st)?.map((b, i) => (
+          <rect key={i} x={sx(b.x0)} y={m.t} width={Math.max(1, sx(b.x1) - sx(b.x0))} height={H - m.t - m.b} fill={b.color} />
+        ))}
+        {yt.map((v) => (
+          <g key={v}>
+            <line x1={m.l} x2={W - m.r} y1={sy(v)} y2={sy(v)} className="grid" />
+            <text x={m.l - 6} y={sy(v) + 3} className="tick" textAnchor="end">
+              {fmtLap(v)}
+            </text>
+          </g>
+        ))}
+        {niceTicks(1, tr.laps, 10).map((v) => (
+          <text key={v} x={sx(v)} y={H - 8} className="tick" textAnchor="middle">
+            {v}
+          </text>
+        ))}
+        {fits.map(({ c, stints }) => {
+          const col = teamColor(c);
+          return (
+            <g key={c.idx}>
+              {stints.map((s, si) => {
+                const pts = s.points.filter((p) => p.cls !== 'excluded');
+                const first = s.points.find((p) => p.cls !== 'excluded') ?? s.points[0];
+                const last = s.points[s.points.length - 1];
+                const line = first && last && isFinite(s.intercept) && last.lap > first.lap;
+                const yA = s.intercept + s.slope * (first?.age ?? 0);
+                const yB = s.intercept + s.slope * (last?.age ?? 0);
+                return (
+                  <g key={si}>
+                    {pts.map((p) => (
+                      <circle
+                        key={p.lap}
+                        cx={sx(p.lap)}
+                        cy={sy(clampY(p.corr))}
+                        r={3}
+                        fill={p.cls === 'clean' ? col : 'none'}
+                        stroke={col}
+                        strokeWidth={1.2}
+                        opacity={0.9}
+                      >
+                        <title>{`${c.driver} L${p.lap} ${COMPOUNDS[s.compound].name} age ${p.age}: ${fmtLap(p.time)} raw, ${fmtLap(p.corr)} corrected${p.why ? ` (${p.why})` : ''}`}</title>
+                      </circle>
+                    ))}
+                    {line && (
+                      <>
+                        <line x1={sx(first.lap)} x2={sx(last.lap)} y1={sy(clampY(yA))} y2={sy(clampY(yB))} stroke={col} strokeWidth={2} strokeDasharray={s.n < 3 ? '4 3' : undefined} />
+                        <text x={sx(last.lap) + 3} y={sy(clampY(yB)) - 4} className="mk-lbl" fill={col}>
+                          {s.compound} {s.slope >= 0 ? '+' : ''}
+                          {s.slope.toFixed(3)}±{s.slopeSD.toFixed(3)}
+                        </text>
+                      </>
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+        <text x={12} y={H / 2} transform={`rotate(-90 12 ${H / 2})`} className="tick" textAnchor="middle">
+          corrected lap time
+        </text>
+      </svg>
+      <p className="hint">
+        Each dot is a lap time with the expected fuel burn ({(tr.fuelEffect * (tr.raceFuel / tr.laps)).toFixed(3)} s/lap), track evolution and visible
+        lift-and-coast removed, so what's left is mostly tyre. Filled = clean lap, hollow = in dirty air (not used in the fit); in/out laps, SC/VSC and
+        restarts are dropped. The line is the fitted deg per lap of tyre age (s/lap ±1σ), blended with the compound's usual deg; dashed = too few clean
+        laps, prior only. Click cars in the tower to compare.
+      </p>
     </div>
   );
 }

@@ -216,3 +216,13 @@ table.matrix td { padding: 4px 6px; text-align: center; font-variant-numeric: ta
 @media (max-width: 1500px) {
   .layout { grid-template-columns: 380px 1fr 420px; }
 }
+
+/* hidden-information estimates */
+.nowrap { white-space: nowrap; }
+.truth { color: #f5a524; }
+th.truth { border-bottom: 1px dashed #f5a524; }
+.conf { font-size: 10px; padding: 0 4px; border-radius: 3px; margin-left: 3px; text-transform: uppercase; letter-spacing: 0.03em; }
+.conf-prior { background: #2a2f37; color: var(--dim); }
+.conf-low { background: #4a3413; color: #f5a524; }
+.conf-medium { background: #1d3550; color: #6fb1ff; }
+.conf-high { background: #1f4d2f; color: var(--gain); }
