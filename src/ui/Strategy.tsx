@@ -10,37 +10,50 @@ import type { Compound, SimState } from '../sim/types';
 import type { WhatIfOption, WhatIfResult } from '../sim/whatif';
 import { Tyre, fmtGap, teamColor } from './fmt';
 
-type Tab = 'window' | 'rejoin' | 'undercut' | 'whatif' | 'rivals';
+export type StrategyTab = 'window' | 'rejoin' | 'undercut' | 'whatif' | 'rivals';
+export const STRATEGY_TABS: [StrategyTab, string][] = [
+  ['window', 'Pit window'],
+  ['rejoin', 'Box now?'],
+  ['undercut', 'Undercut'],
+  ['whatif', 'What-if sim'],
+  ['rivals', 'Rival tyres'],
+];
 
-export function StrategyPanel({ st, me, rival, setPaused }: { st: SimState; me: number; rival: number | null; setPaused: (p: boolean) => void }) {
-  const [tab, setTab] = useState<Tab>('window');
+interface StrategyProps {
+  st: SimState;
+  me: number;
+  rival: number | null;
+  setPaused: (p: boolean) => void;
+}
+
+/** Strategy as its own panel with its own tabs (wide screens). */
+export function StrategyPanel(props: StrategyProps) {
+  const [tab, setTab] = useState<StrategyTab>('window');
   return (
     <div className="panel strategy">
       <div className="panel-head">
-        <span>Strategy</span>
-        <div className="seg-toggle">
-          {(
-            [
-              ['window', 'Pit window'],
-              ['rejoin', 'Box now?'],
-              ['undercut', 'Undercut'],
-              ['whatif', 'What-if sim'],
-              ['rivals', 'Rival tyres'],
-            ] as [Tab, string][]
-          ).map(([k, l]) => (
+        <span className="panel-title">Strategy</span>
+        <div className="tabs">
+          {STRATEGY_TABS.map(([k, l]) => (
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
               {l}
             </button>
           ))}
         </div>
       </div>
-      <div className="strategy-body">
-        {tab === 'window' && <PitWindowView st={st} me={me} />}
-        {tab === 'rejoin' && <RejoinView st={st} me={me} />}
-        {tab === 'undercut' && <UndercutView st={st} me={me} rival={rival} />}
-        {tab === 'whatif' && <WhatIfView st={st} me={me} setPaused={setPaused} />}
-        {tab === 'rivals' && <RivalsView st={st} me={me} />}
-      </div>
+      <StrategyBody {...props} tab={tab} />
+    </div>
+  );
+}
+
+export function StrategyBody({ st, me, rival, setPaused, tab }: StrategyProps & { tab: StrategyTab }) {
+  return (
+    <div className="strategy-body">
+      {tab === 'window' && <PitWindowView st={st} me={me} />}
+      {tab === 'rejoin' && <RejoinView st={st} me={me} />}
+      {tab === 'undercut' && <UndercutView st={st} me={me} rival={rival} />}
+      {tab === 'whatif' && <WhatIfView st={st} me={me} setPaused={setPaused} />}
+      {tab === 'rivals' && <RivalsView st={st} me={me} />}
     </div>
   );
 }

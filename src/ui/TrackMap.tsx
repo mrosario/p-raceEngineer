@@ -36,7 +36,7 @@ export function TrackMap({ st, me, rival }: { st: SimState; me: number; rival: n
   return (
     <div className="panel map">
       <div className="panel-head">
-        <span>Track — {tr.shortName}</span>
+        <span className="panel-title">Track · {tr.shortName}</span>
         <div className="seg-toggle">
           <button className={view === 'sectors' ? 'on' : ''} onClick={() => setView('sectors')}>Sectors</button>
           <button className={view === 'minis' ? 'on' : ''} onClick={() => setView('minis')}>My mini-sectors</button>

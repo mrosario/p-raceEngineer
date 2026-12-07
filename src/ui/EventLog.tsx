@@ -16,7 +16,7 @@ export function EventLog({ st }: { st: SimState }) {
   return (
     <div className="panel log">
       <div className="panel-head">
-        <span>Radio & race control</span>
+        <span className="panel-title">Radio &amp; race control</span>
         <div className="seg-toggle">
           <button className={f === 'mine' ? 'on' : ''} onClick={() => setF('mine')}>My car</button>
           <button className={f === 'rc' ? 'on' : ''} onClick={() => setF('rc')}>Race control</button>

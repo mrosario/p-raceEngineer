@@ -20,7 +20,7 @@ export function TimingTower({ st, me, rival, onSelect }: Props) {
   return (
     <div className="panel tower">
       <div className="panel-head">
-        <span>Timing</span>
+        <span className="panel-title">Timing</span>
         <div className="seg-toggle">
           <button className={mode === 'int' ? 'on' : ''} onClick={() => setMode('int')}>Interval</button>
           <button className={mode === 'leader' ? 'on' : ''} onClick={() => setMode('leader')}>Leader</button>
@@ -34,7 +34,7 @@ export function TimingTower({ st, me, rival, onSelect }: Props) {
             <th>Driver</th>
             <th className="num">{mode === 'int' ? 'Int' : 'Gap'}</th>
             <th className="num">Last</th>
-            <th className="num">Best</th>
+            <th className="num col-best">Best</th>
             <th>Tyre</th>
             <th className="num">Pit</th>
             <th></th>
@@ -82,7 +82,7 @@ export function TimingTower({ st, me, rival, onSelect }: Props) {
                 </td>
                 <td className="num">{gapTxt}</td>
                 <td className={`num ${lastCls}`}>{last ? fmtLap(last.time) : '—'}</td>
-                <td className="num dim">{fmtLap(c.bestLap)}</td>
+                <td className="num dim col-best">{fmtLap(c.bestLap)}</td>
                 <td>
                   <Tyre c={c.tyres.compound} age={c.tyres.age} />
                 </td>
