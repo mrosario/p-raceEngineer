@@ -17,7 +17,17 @@ npx tsx scripts/replay-real.ts 40    # 40 replays of the real-race scenario vs t
 npx tsx scripts/estimate-test.ts 8   # accuracy of the rival tyre estimates vs the hidden truth
 npx tsx scripts/incidents-test.ts 60 # per-race rates of contact, damage and penalties
 npx tsx scripts/rewind-test.ts       # a race resumed from a lap snapshot matches the original exactly
+npx tsx scripts/make-icons.ts        # redraw the app icons in public/
 ```
+
+## iPad and offline
+
+The built site is an installable web app. Open the deployed link once in **Safari** on an iPad, then tap **Share → Add to Home Screen**. It gets its own icon, opens full screen, and works with no connection after that.
+
+- `vite.config.ts` writes `dist/sw.js` at build time: a service worker that saves every file of that build on first visit. Each deploy gets a new cache, picked up the next time the app is opened online. The dev server doesn't register it.
+- Between 900 and 1399 px wide (iPad landscape), the race screen switches to a tablet layout: the timing tower on the left, with **Race** (map, radio, car panel), **Analysis** and **Strategy** tabs. Narrower screens (iPad portrait) stack the panels on one scrolling page.
+- Touch screens get bigger buttons and menu rows.
+- Races aren't saved: if iPadOS closes the app in the background, the race in progress is lost.
 
 ## What's on screen
 

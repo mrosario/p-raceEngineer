@@ -26,6 +26,10 @@ const CHART_TABS: [ChartTab, string][] = [
 ];
 /** at this window width, analysis and strategy get a panel each */
 const SPLIT_WIDTH = 1760;
+/** tablet landscape (iPad 1024–1366 px): tower on the left, the rest switches between Race / Analysis / Strategy */
+const TABLET_MIN = 900;
+const TABLET_MAX = 1400;
+type TabletView = 'race' | 'analysis' | 'strategy';
 
 function useWindowWidth() {
   const [w, setW] = useState(window.innerWidth);
@@ -44,8 +48,8 @@ function Menu({ label, children }: { label: string; children: React.ReactNode })
     const close = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) ref.current.open = false;
     };
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
   }, []);
   return (
     <details className="menu" ref={ref}>
@@ -85,7 +89,10 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
     setShowBranches(false);
   };
   const focus = [...st.humans, ...(rv !== null ? [rv] : [])];
-  const split = useWindowWidth() >= SPLIT_WIDTH;
+  const width = useWindowWidth();
+  const split = width >= SPLIT_WIDTH;
+  const tablet = width >= TABLET_MIN && width < TABLET_MAX;
+  const [view, setView] = useState<TabletView>('race');
   const ap = sim.autoPause;
   const apCount = Object.values(ap).filter(Boolean).length;
 
@@ -108,6 +115,74 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
     <span className="rival-note">
       vs <b>{rv !== null ? st.cars[rv].driver : '—'}</b> <span className="dim">· click a car in the tower to compare</span>
     </span>
+  );
+
+  const carSwitch = st.humans.length > 1 && (
+    <div className="tabs car-switch">
+      {st.humans.map((h) => (
+        <button key={h} className={me === h ? 'on' : ''} onClick={() => setMe(h)}>
+          {st.cars[h].driver}
+        </button>
+      ))}
+    </div>
+  );
+  const chartTabs = (
+    <div className="tabs">
+      {CHART_TABS.map(([k, l]) => (
+        <button key={k} className={chart === k ? 'on' : ''} onClick={() => setChart(k)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+
+  const tabletLayout = (
+    <div className="layout tablet">
+      <aside className="col-left">
+        <TimingTower st={st} me={me} rival={rv} onSelect={select} />
+      </aside>
+      <main className="tab-area">
+        <div className="view-tabs">
+          <div className="group-toggle">
+            {(
+              [
+                ['race', 'Race'],
+                ['analysis', 'Analysis'],
+                ['strategy', 'Strategy'],
+              ] as [TabletView, string][]
+            ).map(([k, l]) => (
+              <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>
+                {l}
+              </button>
+            ))}
+          </div>
+          {rivalNote}
+        </div>
+        {/* kept mounted while hidden so the map toggles and what-if results survive a tab switch */}
+        <div className="race-view" hidden={view !== 'race'}>
+          <div className={`map-col ${mapBig ? 'big' : ''}`}>
+            <TrackMap st={st} me={me} rival={rv} big={mapBig} onToggleBig={() => setMapBig(!mapBig)} />
+            {!mapBig && <EventLog st={st} />}
+          </div>
+          <aside className="col-right">
+            {carSwitch}
+            <CarPanel st={st} idx={me} onChange={sim.render} />
+          </aside>
+        </div>
+        {view === 'analysis' && (
+          <div className="panel charts tab-panel">
+            <div className="panel-head">
+              <span className="panel-title">Analysis</span>
+              {chartTabs}
+            </div>
+            {chartBody}
+          </div>
+        )}
+        <div className="tab-panel strategy-wrap" hidden={view !== 'strategy'}>
+          <StrategyPanel st={st} me={me} rival={rv} setPaused={sim.setPaused} />
+        </div>
+      </main>
+    </div>
   );
 
   return (
@@ -241,9 +316,10 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
       </header>
       {sim.pauseReason && (
         <div className="pause-banner" onClick={() => sim.play()}>
-          <span className="pause-icon">❚❚</span> {sim.pauseReason} <span className="dim">— click or press ▶ to continue</span>
+          <span className="pause-icon">❚❚</span> {sim.pauseReason} <span className="dim">— tap or press ▶ to continue</span>
         </div>
       )}
+      {tablet ? tabletLayout : (
       <div className="layout">
         <aside className="col-left">
           <TimingTower st={st} me={me} rival={rv} onSelect={select} />
@@ -258,13 +334,7 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
               <div className="panel charts">
                 <div className="panel-head">
                   <span className="panel-title">Analysis</span>
-                  <div className="tabs">
-                    {CHART_TABS.map(([k, l]) => (
-                      <button key={k} className={chart === k ? 'on' : ''} onClick={() => setChart(k)}>
-                        {l}
-                      </button>
-                    ))}
-                  </div>
+                  {chartTabs}
                   {rivalNote}
                 </div>
                 {chartBody}
@@ -302,18 +372,11 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
           )}
         </main>
         <aside className="col-right">
-          {st.humans.length > 1 && (
-            <div className="tabs car-switch">
-              {st.humans.map((h) => (
-                <button key={h} className={me === h ? 'on' : ''} onClick={() => setMe(h)}>
-                  {st.cars[h].driver}
-                </button>
-              ))}
-            </div>
-          )}
+          {carSwitch}
           <CarPanel st={st} idx={me} onChange={sim.render} />
         </aside>
       </div>
+      )}
       {st.finished && showResults && !showBranches && (
         <Results st={st} onClose={() => setShowResults(false)} onNew={onExit} onBranches={sim.branches.length > 1 ? () => setShowBranches(true) : undefined} />
       )}

@@ -43,7 +43,7 @@ export function TimingTower({ st, me, rival, onSelect }: Props) {
             <th className="num">Last</th>
             <th className="num col-best">Best</th>
             <th>Tyre</th>
-            <th className="num">Pit</th>
+            <th className="num col-pit">Pit</th>
             <th></th>
           </tr>
         </thead>
@@ -93,7 +93,7 @@ export function TimingTower({ st, me, rival, onSelect }: Props) {
                 <td>
                   <Tyre c={c.tyres.compound} age={c.tyres.age} />
                 </td>
-                <td className="num">{c.pitStops}</td>
+                <td className="num col-pit">{c.pitStops}</td>
                 <td className="tags">
                   {tags.map((t) => (
                     <span
