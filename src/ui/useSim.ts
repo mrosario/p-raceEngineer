@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { advanceTo, createRace } from '../sim/engine';
 import { getTrack } from '../sim/track';
-import type { RaceConfig, RaceEvent, SimState } from '../sim/types';
+import type { CoachKind, CoachMoment, RaceConfig, RaceEvent, SimState } from '../sim/types';
 
 export interface AutoPause {
   flags: boolean;
@@ -29,6 +29,14 @@ export interface Branch {
 }
 
 const MAX_BRANCHES = 8;
+
+export const COACH_KINDS: [CoachKind, string][] = [
+  ['pit', 'Pit calls'],
+  ['pace', 'Pace & fuel'],
+  ['defend', 'Defending'],
+  ['ers', 'Battery (ERS)'],
+  ['trouble', 'Penalties & damage'],
+];
 const branchName = (i: number) => String.fromCharCode(65 + i);
 
 export function useSim(cfg: RaceConfig) {
@@ -46,6 +54,12 @@ export function useSim(cfg: RaceConfig) {
   const [speed, setSpeed] = useState(4);
   const [pauseReason, setPauseReason] = useState<string | null>('Ready — press play for lights out');
   const [autoPause, setAutoPause] = useState<AutoPause>({ flags: true, rivalStops: false, decision: false, trouble: true });
+  /** learning mode: cards waiting to be read, which kinds pause the race, and how often you matched the strategist */
+  const [cards, setCards] = useState<CoachMoment[]>([]);
+  const [coachKinds, setCoachKinds] = useState<Record<CoachKind, boolean>>({ pit: true, pace: true, defend: true, ers: true, trouble: true });
+  const [score, setScore] = useState({ matched: 0, total: 0 });
+  const kindsRef = useRef(coachKinds);
+  kindsRef.current = coachKinds;
   const pausedRef = useRef(paused);
   const speedRef = useRef(speed);
   const apRef = useRef(autoPause);
@@ -59,6 +73,7 @@ export function useSim(cfg: RaceConfig) {
     let last = performance.now();
     let lastRender = 0;
     let evIdx = st.events.length;
+    let coachIdx = st.coach.moments.length;
     const tr = getTrack(st.cfg.trackId);
     let prevSeg = st.cars[engineered.current].seg;
 
@@ -98,6 +113,16 @@ export function useSim(cfg: RaceConfig) {
             reason = reason ?? `Lap ${Math.floor(me.progress / tr.nSeg) + 1}: decision point — box this lap?`;
           }
           prevSeg = me.seg;
+          // learning mode: a new coach card pauses the race (unless that kind is switched off)
+          const fresh: CoachMoment[] = [];
+          for (; coachIdx < st.coach.moments.length; coachIdx++) {
+            const m = st.coach.moments[coachIdx];
+            if (kindsRef.current[m.kind]) fresh.push(m);
+          }
+          if (fresh.length) {
+            setCards((q) => [...q, ...fresh]);
+            reason = reason ?? `Coach: ${fresh[0].title}`;
+          }
           if (reason) {
             pausedRef.current = true;
             setPaused(true);
@@ -111,6 +136,7 @@ export function useSim(cfg: RaceConfig) {
         }
       } else {
         evIdx = st.events.length;
+        coachIdx = st.coach.moments.length;
         prevSeg = st.cars[engineered.current].seg;
       }
       if (now - lastRender > 70) {
@@ -125,8 +151,20 @@ export function useSim(cfg: RaceConfig) {
 
   const play = () => {
     setPauseReason(null);
+    setCards([]);
     setPaused(false);
   };
+
+  /** Close the top coach card; resume the race once none are left (unless asked to stay paused). */
+  const nextCard = (resume: boolean) => {
+    const rest = cards.slice(1);
+    setCards(rest);
+    if (!rest.length && resume) {
+      setPauseReason(null);
+      setPaused(false);
+    }
+  };
+  const recordAnswer = (matched: boolean) => setScore((s) => ({ matched: s.matched + Number(matched), total: s.total + 1 }));
 
   /** Jump the sim forward without rendering in between (stops early for auto-pause flags). */
   const jump = (seconds: number) => {
@@ -152,6 +190,7 @@ export function useSim(cfg: RaceConfig) {
     };
     branches.push(nb);
     setCur(nb.id);
+    setCards([]);
     setPaused(true);
     setPauseReason(`Rewound to the start of lap ${snap.lap} — now on branch ${nb.name}. Branch ${branch.name} is kept for comparison.`);
   };
@@ -160,6 +199,7 @@ export function useSim(cfg: RaceConfig) {
   const switchBranch = (id: number) => {
     if (id === cur) return;
     setCur(id);
+    setCards([]);
     setPaused(true);
     const b = branches[id];
     setPauseReason(`Switched to branch ${b.name}${b.st.finished ? ' (finished)' : ` — lap ${b.st.leaderLap}`}`);
@@ -189,5 +229,11 @@ export function useSim(cfg: RaceConfig) {
     switchBranch,
     setNote,
     canBranch: branches.length < MAX_BRANCHES,
+    cards,
+    nextCard,
+    coachKinds,
+    setCoachKinds,
+    score,
+    recordAnswer,
   };
 }

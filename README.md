@@ -18,7 +18,19 @@ npx tsx scripts/estimate-test.ts 8   # accuracy of the rival tyre estimates vs t
 npx tsx scripts/incidents-test.ts 60 # per-race rates of contact, damage and penalties
 npx tsx scripts/rewind-test.ts       # a race resumed from a lap snapshot matches the original exactly
 npx tsx scripts/make-icons.ts        # redraw the app icons in public/
+npx tsx scripts/coach-test.ts LEC 3  # learning-mode cards per race; checks learning mode doesn't change the race
 ```
+
+## Learning mode
+
+Tick **Learning mode** on the setup screen. It works in random races and in the real-race replay.
+
+- **Watching (Autopilot on):** the race pauses when the strategist makes a call for your car and a coach card explains it: the situation in numbers, the options, the call, why, and the general rule behind it.
+- **Driving (Autopilot off):** the card asks "What's your call?" first. Then it shows what the strategist would pick and why, and you choose: go with the strategist or with your own call. The card keeps score of how often you matched.
+
+Cards cover pit calls (the window opening, planned stops, Safety Car / VSC stops, covering an undercut, the overcut), pace (fuel, tyres, in- and out-laps, nursing a problem), defending, the battery, and penalties and damage. Most lessons come once per race; pit calls come every time. A race has about 8–12 cards. **Hide card** collapses a card so you can study the screen first; the Auto-pause menu switches each kind on or off.
+
+The coach only reads the race, so a race with learning mode on finishes exactly like the same race with it off (`scripts/coach-test.ts`). The strategist's calls are rules of thumb, not the only right answer; some calls are close and the card says so. In the real-race replay, the stops come from the AI strategist, not each team's real calls.
 
 ## iPad and offline
 

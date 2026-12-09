@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { classify, neutralise } from '../sim/engine';
+import { applyCoachChoice } from '../sim/coach';
 import { inject } from '../sim/stewards';
 import { getTrack } from '../sim/track';
 import type { RaceConfig } from '../sim/types';
 import { BRANCH_COL, BranchCompare } from './Branches';
 import { CarPanel } from './CarPanel';
+import { CoachCard } from './CoachCard';
 import { DegChart, GapTrace, LapTimeChart, MiniSectorTable, RaceHistoryChart, StintChart } from './charts';
 import { EventLog } from './EventLog';
 import { fmtClock } from './fmt';
@@ -12,7 +14,7 @@ import { Results } from './Results';
 import { STRATEGY_TABS, StrategyBody, StrategyPanel, type StrategyTab } from './Strategy';
 import { TimingTower } from './TimingTower';
 import { TrackMap } from './TrackMap';
-import { useSim } from './useSim';
+import { COACH_KINDS, useSim } from './useSim';
 
 const SPEEDS = [1, 2, 4, 8, 16, 32, 64];
 type ChartTab = 'laps' | 'deg' | 'history' | 'gap' | 'minis' | 'stints';
@@ -76,6 +78,9 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
   const [showResults, setShowResults] = useState(true);
   const [mapBig, setMapBig] = useState(false);
   const [showBranches, setShowBranches] = useState(false);
+  const [cardHidden, setCardHidden] = useState(false);
+  const topCard = sim.cards[0]?.id;
+  useEffect(() => setCardHidden(false), [topCard]);
   const [rewindLap, setRewindLap] = useState<number | null>(null);
   const snapLaps = sim.branch.snaps.map((s) => s.lap);
   const goBack = (lap: number) => {
@@ -223,6 +228,21 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
             <label>
               <input type="checkbox" checked={ap.decision} onChange={(e) => sim.setAutoPause({ ...ap, decision: e.target.checked })} /> Every lap before pit entry
             </label>
+            {st.cfg.learning && (
+              <>
+                <div className="menu-label">Learning mode: stop for</div>
+                {COACH_KINDS.map(([k, l]) => (
+                  <label key={k}>
+                    <input type="checkbox" checked={sim.coachKinds[k]} onChange={(e) => sim.setCoachKinds({ ...sim.coachKinds, [k]: e.target.checked })} /> {l}
+                  </label>
+                ))}
+                {sim.score.total > 0 && (
+                  <div className="menu-note">
+                    Your calls matched the strategist {sim.score.matched} of {sim.score.total} times.
+                  </div>
+                )}
+              </>
+            )}
           </Menu>
           <Menu label={`Rewind · ${sim.branch.name}`}>
             <div className="menu-label">Go back to the start of a lap</div>
@@ -376,6 +396,28 @@ export function RaceScreen({ cfg, onExit }: { cfg: RaceConfig; onExit: () => voi
           <CarPanel st={st} idx={me} onChange={sim.render} />
         </aside>
       </div>
+      )}
+      {sim.cards.length > 0 && (
+        <CoachCard
+          key={`${sim.branch.id}-${sim.cards[0].id}`}
+          st={st}
+          m={sim.cards[0]}
+          more={sim.cards.length - 1}
+          score={sim.score}
+          onAnswer={sim.recordAnswer}
+          onDone={(choice, stay) => {
+            if (choice) applyCoachChoice(st, sim.cards[0], choice);
+            setCardHidden(false);
+            sim.render();
+            sim.nextCard(!stay);
+          }}
+          onMute={(k) => {
+            sim.setCoachKinds({ ...sim.coachKinds, [k]: false });
+            sim.nextCard(true);
+          }}
+          hidden={cardHidden}
+          onHide={setCardHidden}
+        />
       )}
       {st.finished && showResults && !showBranches && (
         <Results st={st} onClose={() => setShowResults(false)} onNew={onExit} onBranches={sim.branches.length > 1 ? () => setShowBranches(true) : undefined} />

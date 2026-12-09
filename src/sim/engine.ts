@@ -1,4 +1,5 @@
 import { aiModes, aiPitDecision, makePlan, replanAfterStop } from './ai';
+import { coachAtLine, coachPitPoint, coachPuncture } from './coach';
 import { DRIVERS, driverById, teamById } from './data/grid2026';
 import { chance, hash01, normal, uniform, type Rng } from './rng';
 import { debrisCheck, emptyDamage, finishPenalties, launchCheck, lapChecks, mistakeDamage, passContact, pendingDT, pitOffences, serveAtStop, serveDT, WING_CHANGE } from './stewards';
@@ -160,6 +161,7 @@ export function createRace(cfg0: RaceConfig, headless = false): SimState {
     scripted: real ? real.neutral.map((n) => ({ ...n })) : [],
     debris: null,
     penSeq: 0,
+    coach: { moments: [], seen: {}, last: {}, trouble: {} },
   };
   if (real) {
     for (const c of cars) {
@@ -476,10 +478,14 @@ function processExit(st: SimState, c: CarState) {
     log(st, 'radio', `${c.driver}: PUNCTURE! The tyre's gone!`, c.idx, true);
   }
 
-  if (c.seg === tr.pitEntrySeg - 1) aiPitDecision(st, c);
+  if (c.seg === tr.pitEntrySeg - 1) {
+    const call = aiPitDecision(st, c);
+    if (c.human) coachPitPoint(st, c, call);
+  }
   if (c.seg === tr.pitEntrySeg && c.puncture && !c.pitRequest) {
     const set = c.sets.filter((x) => x.available).sort((a, b) => COMPOUNDS[b.compound].life - COMPOUNDS[a.compound].life)[0];
     if (set) c.pitRequest = { setId: set.id };
+    if (set && c.human) coachPuncture(st, c, set.compound);
   }
   if (c.seg === tr.pitEntrySeg && c.dtRequest && pendingDT(c) && st.flag === 'green' && currentLap(st, c) < tr.laps) {
     // a drive-through can't be combined with a stop: serve it first, any stop comes next lap
@@ -662,7 +668,10 @@ function completeLap(st: SimState, c: CarState, t: number) {
 
   if (!c.human || st.cfg.playerAutopilot) aiModes(st, c);
   else if (c.ersMode === 'auto') aiModes(st, c, true);
-  if (c.human) humanRadio(st, c);
+  if (c.human) {
+    humanRadio(st, c);
+    coachAtLine(st, c);
+  }
 }
 
 /** Next event: car whose mini-sector exit comes first. */

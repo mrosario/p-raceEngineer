@@ -331,6 +331,47 @@ export interface RaceConfig {
   scenario?: 'random' | 'real';
   /** contact, damage, penalties and non-terminal car problems: 0 = off, 1 = realistic (default), 2 = lots */
   racingIncidents?: number;
+  /** learning mode: pause at key calls and explain what the strategist would do and why */
+  learning?: boolean;
+}
+
+export type CoachKind = 'pit' | 'pace' | 'defend' | 'ers' | 'trouble';
+
+export interface CoachOption {
+  key: string;
+  label: string;
+  detail?: string;
+}
+
+/** One teaching moment from the learning-mode coach. */
+export interface CoachMoment {
+  id: string;
+  kind: CoachKind;
+  car: number;
+  lap: number;
+  title: string;
+  /** the facts on screen right now, with numbers */
+  situation: string[];
+  /** the choices (empty = information only) */
+  options: CoachOption[];
+  /** the option the strategist picks */
+  pick: string | null;
+  /** the strategist's reasoning */
+  why: string[];
+  /** the general rule this moment teaches */
+  principle: string;
+  /** the autopilot has already made this call (watching), rather than waiting for yours */
+  decided: boolean;
+}
+
+export interface CoachState {
+  moments: CoachMoment[];
+  /** moment ids (and once-per-race topics) already shown */
+  seen: Record<string, true>;
+  /** last advice per car, to spot changes */
+  last: Record<number, { pace: string; ers: string; defend: boolean }>;
+  /** what trouble a car had last time we looked, to spot new penalties and damage */
+  trouble: Record<number, { pens: number; wing: number; floor: number; mech: boolean }>;
 }
 
 export interface SimState {
@@ -367,4 +408,5 @@ export interface SimState {
   /** debris on track after a crash: punctures possible in that mini-sector until `until` */
   debris: { seg: number; until: number } | null;
   penSeq: number;
+  coach: CoachState;
 }

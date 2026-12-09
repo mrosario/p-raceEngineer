@@ -13,6 +13,7 @@ export function Setup({ onStart, initial }: { onStart: (c: RaceConfig) => void; 
   const [start, setStart] = useState<Compound | 'auto'>(initial?.playerStart ?? 'auto');
   const [mate, setMate] = useState(initial?.controlTeammate ?? false);
   const [auto, setAuto] = useState(initial?.playerAutopilot ?? false);
+  const [learning, setLearning] = useState(initial?.learning ?? false);
   const [scenario, setScenario] = useState<'random' | 'real'>(initial?.scenario ?? 'real');
   const [realGrid, setRealGrid] = useState(initial?.realGrid ?? true);
   const [racing, setRacing] = useState(initial?.racingIncidents ?? 1);
@@ -130,10 +131,21 @@ export function Setup({ onStart, initial }: { onStart: (c: RaceConfig) => void; 
           <label className="field">
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Autopilot (AI strategist makes my calls — watch & learn)
           </label>
+          <label className="field">
+            <input type="checkbox" checked={learning} onChange={(e) => setLearning(e.target.checked)} /> Learning mode (pause at key calls and explain them)
+          </label>
+          {learning && (
+            <p className="hint learning-hint">
+              {auto
+                ? 'The race pauses when the strategist makes a call for your car (pit stops, pace, defending, the battery, problems) and explains what it saw and why it chose that.'
+                : 'The race pauses at key moments and asks what you would do. Then it shows what the strategist would pick and why, and you choose which call to go with.'}{' '}
+              About 8–12 stops per race; you can turn any type off during the race.
+            </p>
+          )}
           <button
             className="primary big"
             onClick={() =>
-              onStart({ trackId: 'aus', playerDriver: driver, seed, trackTemp: temp, incidentRate: inc, playerAutopilot: auto, controlTeammate: mate, playerStart: start === 'auto' ? undefined : start, scenario, realGrid: scenario === 'real' || realGrid, racingIncidents: racing })
+              onStart({ trackId: 'aus', playerDriver: driver, seed, trackTemp: temp, incidentRate: inc, playerAutopilot: auto, controlTeammate: mate, playerStart: start === 'auto' ? undefined : start, scenario, realGrid: scenario === 'real' || realGrid, racingIncidents: racing, learning })
             }
           >
             Go to the pit wall →
